@@ -57,13 +57,37 @@ Database migrations (in `drizzle/`) run automatically when the server starts. Ru
 For a production build:
 ```bash
 pnpm build
-pnpm start           # http://localhost:3000 (set PORT to change it)
+pnpm start           # http://localhost:3000 (see "Network access" below)
 ```
 
-### Network access
-The app has no login, so both servers listen only on your own machine (`localhost`) by default. Other devices can't reach them.
+### Network access: localhost or 0.0.0.0
+The app has no login. By default both servers listen only on `localhost`, so only your own machine can reach them.
 
-To open it from another device on your network, run `pnpm dev --host` or `HOST=0.0.0.0 pnpm start`. Anyone who can reach that address can read, change, and delete your timelines. Only do this on a network you trust. Never forward the port through your router.
+**This machine only (default, recommended):**
+```bash
+pnpm dev                          # http://localhost:5173
+pnpm start                        # http://localhost:3000
+
+# Different port:
+pnpm dev --port 8080
+PORT=8080 pnpm start
+```
+
+**Every device on your network (`0.0.0.0`):**
+```bash
+pnpm dev --host 0.0.0.0           # Vite prints a "Network:" URL for other devices
+HOST=0.0.0.0 pnpm start           # open http://<this machine's IP>:3000
+
+# Different port:
+pnpm dev --host 0.0.0.0 --port 8080
+HOST=0.0.0.0 PORT=8080 pnpm start
+```
+
+To find this machine's IP on Linux, run `ip -4 addr` or `hostname -I`. If another device can't connect, check that your firewall allows the port.
+
+> **Warning:** with `0.0.0.0`, anyone who can reach that address can read, change, and delete your timelines. Only do this on a network you trust. Never forward the port through your router or expose it to the internet. To check what's listening, run `ss -ltn | grep -E ':(5173|3000)'`. `127.0.0.1:…` means this machine only; `0.0.0.0:…` or `*:…` means every network interface.
+
+Set `HOST` and `PORT` on the command line as shown above. The server reads them before it loads `.env`, so they have no effect in `.env`.
 
 ### Running in a Guix shell
 
