@@ -1,0 +1,120 @@
+# ---------------------------------------------
+# Dependencies
+# ---------------------------------------------
+node_modules/
+.pnpm-store/
+
+# ---------------------------------------------
+# SvelteKit / Vite build output
+# ---------------------------------------------
+.svelte-kit/
+build/
+dist/
+.output/
+.vercel/
+.netlify/
+vite.config.js.timestamp-*
+vite.config.ts.timestamp-*
+
+# ---------------------------------------------
+# Environment / secrets
+# ---------------------------------------------
+.env
+.env.*
+!.env.example
+
+# ---------------------------------------------
+# Local data (SQLite DB, uploads, backups)
+# ---------------------------------------------
+data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# ---------------------------------------------
+# Testing / coverage
+# ---------------------------------------------
+coverage/
+.nyc_output/
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+*.lcov
+
+# ---------------------------------------------
+# Logs
+# ---------------------------------------------
+logs/
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# ---------------------------------------------
+# TypeScript / tooling caches
+# ---------------------------------------------
+*.tsbuildinfo
+.eslintcache
+.prettiercache
+.cache/
+
+# ---------------------------------------------
+# Emacs
+# ---------------------------------------------
+# Backup and auto-save files
+*~
+\#*\#
+.\#*
+/auto-save-list/
+/.emacs.desktop
+/.emacs.desktop.lock
+*.elc
+
+# Tramp
+/tramp
+.tramp_history
+
+# Projectile / tags
+.projectile
+TAGS
+GTAGS
+GRTAGS
+GPATH
+
+# Flycheck / Flymake
+flycheck_*.el
+*_flymake.*
+
+# LSP (lsp-mode / eglot) / DAP
+.lsp/
+.lsp-session-v1
+.dap-breakpoints
+.log/
+
+# Org / misc
+.org-id-locations
+*_archive
+*.~undo-tree~
+
+# Directory-local overrides (personal, not shared)
+.dir-locals-2.el
+
+# ---------------------------------------------
+# Other editors (for contributors)
+# ---------------------------------------------
+.vscode/
+!.vscode/extensions.json
+.idea/
+*.swp
+*.swo
+
+# ---------------------------------------------
+# OS
+# ---------------------------------------------
+.DS_Store
+Thumbs.db
