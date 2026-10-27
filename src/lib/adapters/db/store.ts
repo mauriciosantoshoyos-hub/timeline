@@ -14,7 +14,6 @@ const groupBy = <T>(rows: readonly T[], key: (row: T) => string): Map<string, T[
 	rows.reduce((map, row) => map.set(key(row), [...(map.get(key(row)) ?? []), row]), new Map());
 
 const deleteEventChildren = async (tx: Tx, ids: string[]): Promise<void> => {
-	if (!ids.length) return;
 	await tx.delete(eventAttributes).where(inArray(eventAttributes.eventId, ids));
 	await tx.delete(eventTags).where(inArray(eventTags.eventId, ids));
 };

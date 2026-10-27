@@ -3,7 +3,7 @@ import { openDatabase } from '../adapters/db/client';
 import { makeDbStore } from '../adapters/db/store';
 import { makeBackupFiles } from '../adapters/backups/backupFiles';
 import { renderPdf } from '../adapters/export/pdf';
-import { zipCodec } from '../adapters/export/zip';
+import { makeZipCodec } from '../adapters/export/zip';
 import { makeFileStore } from '../adapters/files/fileStore';
 import { randomIds, systemClock } from '../adapters/system';
 import { makeArchiveService } from '../services/archives';
@@ -23,7 +23,7 @@ export const createApp = async (config: Config) => {
 	const store = makeDbStore(db, clock.now);
 	const files = makeFileStore(config.uploadsDir);
 	const log = (message: string) => console.error(`[timeline] ${message}`);
-	const archives = makeArchiveService({ store, files, codec: zipCodec, clock, newId });
+	const archives = makeArchiveService({ store, files, codec: makeZipCodec(), clock, newId });
 	const backups = makeBackupService({
 		store,
 		backups: makeBackupFiles(config.backupDir),
