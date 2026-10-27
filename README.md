@@ -49,7 +49,7 @@ The stack was chosen to fit `AGENTS.md`: simple, readable, functional-friendly, 
 ```bash
 pnpm install
 cp .env.example .env
-pnpm dev             # http://localhost:5173
+pnpm dev             # http://localhost:3000 (HOST and PORT in .env)
 ```
 
 Database migrations (in `drizzle/`) run automatically when the server starts. Run the server from the project root, because it finds the `drizzle/` folder relative to the current directory.
@@ -61,33 +61,32 @@ pnpm start           # http://localhost:3000 (see "Network access" below)
 ```
 
 ### Network access: localhost or 0.0.0.0
-The app has no login. By default both servers listen only on `localhost`, so only your own machine can reach them.
+The app has no login. By default it listens only on `127.0.0.1`, so only your own machine can reach it.
 
-**This machine only (default, recommended):**
+Set the address and port in `.env`. Both `pnpm dev` and `pnpm start` read them:
 ```bash
-pnpm dev                          # http://localhost:5173
-pnpm start                        # http://localhost:3000
+HOST=127.0.0.1   # this machine only (default, recommended)
+PORT=3000
+```
 
-# Different port:
-pnpm dev --port 8080
+| `HOST` | Who can connect |
+|---|---|
+| `127.0.0.1` | Only this machine: http://localhost:3000 |
+| `0.0.0.0` | Every device on your network: http://<this machine's IP>:3000 |
+
+Without `.env`, the defaults are `127.0.0.1`, with port 5173 for `pnpm dev` and 3000 for `pnpm start`.
+
+To override `.env` for a single run:
+```bash
 PORT=8080 pnpm start
-```
-
-**Every device on your network (`0.0.0.0`):**
-```bash
-pnpm dev --host 0.0.0.0           # Vite prints a "Network:" URL for other devices
-HOST=0.0.0.0 pnpm start           # open http://<this machine's IP>:3000
-
-# Different port:
-pnpm dev --host 0.0.0.0 --port 8080
 HOST=0.0.0.0 PORT=8080 pnpm start
+pnpm dev --host 0.0.0.0 --port 8080
 ```
+Settings are applied in this order of priority: command-line flags, then variables set in the shell, then `.env`, then the defaults. `pnpm start` stops with an error if `PORT` isn't a number from 1 to 65535. Both servers stop with an error if the port is already in use.
 
 To find this machine's IP on Linux, run `ip -4 addr` or `hostname -I`. If another device can't connect, check that your firewall allows the port.
 
-> **Warning:** with `0.0.0.0`, anyone who can reach that address can read, change, and delete your timelines. Only do this on a network you trust. Never forward the port through your router or expose it to the internet. To check what's listening, run `ss -ltn | grep -E ':(5173|3000)'`. `127.0.0.1:…` means this machine only; `0.0.0.0:…` or `*:…` means every network interface.
-
-Set `HOST` and `PORT` on the command line as shown above. The server reads them before it loads `.env`, so they have no effect in `.env`.
+> **Warning:** with `HOST=0.0.0.0`, anyone who can reach that address can read, change, and delete your timelines. Only do this on a network you trust. Never forward the port through your router or expose it to the internet. To check what's listening, run `ss -ltn | grep ':3000'`. `127.0.0.1:…` means this machine only; `0.0.0.0:…` or `*:…` means every network interface.
 
 ### Running in a Guix shell
 
@@ -103,7 +102,7 @@ export PATH="$PWD/.tools/node_modules/.bin:$PATH"
 
 pnpm install
 cp .env.example .env
-pnpm dev             # http://localhost:5173
+pnpm dev             # http://localhost:3000 (HOST and PORT in .env)
 ```
 
 Why these flags:
@@ -119,6 +118,9 @@ Tips:
 
 ### Configuration (`.env`)
 ```bash
+HOST=127.0.0.1          # 0.0.0.0 = reachable from your network; see "Network access"
+PORT=3000
+
 DATABASE_URL=file:./data/timeline.db
 
 UPLOADS_DIR=./data/uploads
