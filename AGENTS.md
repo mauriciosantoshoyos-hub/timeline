@@ -1,7 +1,7 @@
 
 # AGENTS.md
 
-Guidelines for any agent (human or AI) working in this codebase. Read [`SPEC.md`](./SPEC.md) for what to build and [`README.md`](./README.md) for the stack.
+Guidelines for any agent (human or AI) working in this codebase. Read [`spec.md`](./spec.md) for what to build and [`README.md`](./README.md) for the stack.
 
 ## Core Principles
 
@@ -47,9 +47,10 @@ export const makeBackupService = ({ store, files, clock }: Deps) => ({
 ```
 
 Injected seams in this project:
-- `TimelineStore`: the database (libSQL in v1)
+- `TimelineStore`: the database (a local SQLite file via libSQL in v1)
 - `FileStore`: uploaded images and documents
-- `BackupFiles`: reading and writing backup JSON files
+- `BackupFiles`: reading and writing backup `.zip` archives
+- `TextMeasurer`: label width, used by the row-stacking layout
 - `Clock`: the current time and the 5-minute backup interval
 - `IdGenerator`: new IDs
 
@@ -83,6 +84,7 @@ tests/               # mirrors src/lib, plus e2e/
 ## Testing
 
 - **100% line and branch coverage is enforced on `domain/`, `services/`, and `adapters/`.** CI fails below that.
+- Exception: thin wrappers that only pass data to a third-party library (the pdfmake call, the zip library call) may be excluded from coverage with a comment explaining why. Keep them under ~20 lines, with no logic of their own.
 - **UI** is covered by component tests (Testing Library) and end-to-end tests of the key flows: add an event, drag an event, edit in the right panel, search and filter, manage timelines, import/export, and restore a backup. Aim high, but there is no hard number.
 - Every bug fix starts with a **failing test** that reproduces the bug.
 - Service tests use **in-memory fakes** of the injected deps, not mocks of internals.
@@ -96,7 +98,10 @@ tests/               # mirrors src/lib, plus e2e/
   - year-only and month-only precision
   - empty timelines
   - overlapping events
-  - invalid imports
+  - invalid imports (bad JSON, missing files in the archive)
+  - links to events in another timeline, or to missing events (rejected)
+  - shrinking a timeline's range so that events fall outside it
+  - an event whose duration ends past the timeline's end
 
 ## Error Handling
 
@@ -114,7 +119,7 @@ tests/               # mirrors src/lib, plus e2e/
 
 ## Workflow
 
-1. Read this file, `SPEC.md`, and the relevant code before changing anything.
+1. Read this file, `spec.md`, and the relevant code before changing anything.
 2. Make the **smallest change** that solves the task.
 3. Write tests alongside the code.
 4. Run `pnpm lint`, `pnpm check`, and `pnpm test:coverage` before finishing.

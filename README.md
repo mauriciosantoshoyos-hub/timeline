@@ -1,8 +1,8 @@
 # Timeline
 
-A single-user app for building and browsing horizontal timelines from **20,000 BC to 3000 AD**. You can add events, drag them through time, style them, tag them, link them to other events or timelines, and export to PDF or JSON. Data is stored in a local file or a remote database.
+A single-user app for building and browsing horizontal timelines from **20,000 BC to 3000 AD**. You can add events, drag them through time, style them, tag them, link them to other events in the same timeline, and export to PDF or a `.zip` archive. Data is stored in a local SQLite file.
 
-- What the app does: [`SPEC.md`](./SPEC.md)
+- What the app does: [`spec.md`](./spec.md)
 - How we write code: [`AGENTS.md`](./AGENTS.md)
 
 ---
@@ -17,9 +17,10 @@ The stack was chosen to fit `AGENTS.md`: simple, readable, functional-friendly, 
 | Framework | **SvelteKit** (`adapter-node`) | One project holds the UI and a small server that talks to the DB. Little boilerplate, so components stay small. |
 | Timeline rendering | **SVG** + **d3-scale** / **d3-zoom** | At hundreds of events, SVG is fast enough and much simpler than Canvas. Events are real elements, so they're easy to click, drag, style, and test. d3 handles only the zoom and scale math. |
 | Dates | **Custom `domain/dates` module** | Date libraries break before year 0. We store `{ year, month?, day?, precision }` and convert to a day number with a small pure function. |
-| Database | **libSQL** via `@libsql/client` | One SQLite dialect covers both cases: a local file (`file:`) or a remote server such as Turso or `sqld` (`libsql://`). That means one schema and one adapter. |
+| Database | **SQLite** via `@libsql/client` | A local file (`file:`). libSQL leaves the door open to a remote server later without changing the schema. |
 | DB access | **Drizzle ORM** | Typed queries, migrations, and no magic. Sits behind the `TimelineStore` adapter. |
-| Validation | **Zod** | Validates user input, JSON imports, backups, and DB rows. The Zod schema doubles as the JSON file format. |
+| Validation | **Zod** | Validates user input, imports, backups, and DB rows. The Zod schema doubles as the `timeline.json` format. |
+| Archives | **fflate** | Small, dependency-free zip library for export, import, and backup archives. |
 | Markdown | **marked** + **DOMPurify** | Renders the description field safely. |
 | PDF export | **pdfmake** | Builds the PDF as plain data, which suits the functional style. It handles text wrapping and page breaks for the event list. |
 | Tests | **Vitest** + `@vitest/coverage-v8` | Fast and TypeScript-native. Coverage thresholds are set per folder. |
@@ -31,7 +32,7 @@ The stack was chosen to fit `AGENTS.md`: simple, readable, functional-friendly, 
 
 ### Deliberately left out
 - **Canvas**: not needed at this scale, and harder to test.
-- **Postgres**: libSQL covers both local and remote. Another database can be added later behind `TimelineStore`.
+- **Remote databases (Turso / `sqld`) and Postgres**: not needed for a single-user local app. Either can be added later behind `TimelineStore`.
 - **A state management library**: Svelte stores and pure functions are enough.
 - **A DI container**: plain factory functions are wired in `src/lib/server/main.ts`.
 - **Auth**: the app is single-user and runs on your own machine.
@@ -54,12 +55,7 @@ pnpm dev             # http://localhost:5173
 
 ### Configuration (`.env`)
 ```bash
-# Local file (default)
 DATABASE_URL=file:./data/timeline.db
-
-# Or a remote libSQL server (Turso / sqld)
-# DATABASE_URL=libsql://your-db.example.com
-# DATABASE_AUTH_TOKEN=...
 
 UPLOADS_DIR=./data/uploads
 BACKUP_DIR=./data/backups
@@ -94,8 +90,8 @@ src/
     adapters/
       db/            # TimelineStore (libSQL + Drizzle)
       files/         # FileStore (uploads)
-      backups/       # BackupFiles (JSON on disk)
-      export/        # pdf, json
+      backups/       # BackupFiles (.zip archives on disk)
+      export/        # pdf, zip archive
     ui/              # Svelte components: timeline view, panels, top bar
     server/main.ts   # composition root
   routes/            # pages and API endpoints (thin)
