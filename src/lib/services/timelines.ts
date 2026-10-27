@@ -51,7 +51,11 @@ export const makeTimelineService = ({ store, files, clock, newId }: Deps) => {
 		const outsideIds = new Set(outside.map((e) => e.id));
 		if (outside.length && !confirm) {
 			const eventsToDelete = outside.map((e) => ({ id: e.id, title: e.title }));
-			return ok({ status: 'confirm', eventsToDelete, linksRemoved: countLinksTo(events, outsideIds) });
+			return ok({
+				status: 'confirm',
+				eventsToDelete,
+				linksRemoved: countLinksTo(events, outsideIds)
+			});
 		}
 		const timeline: Timeline = { ...existing, ...parsed.value, updatedAt: clock.now() };
 		await store.commit({ ...deleteEventsChanges(events, outsideIds), timelines: [timeline] });

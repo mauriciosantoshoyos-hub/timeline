@@ -109,8 +109,14 @@ describe('periods', () => {
 
 	it('ends year-only and month-only periods on their last day', () => {
 		expect(toEndDayNumber({ year: 2000, precision: 'year' })).toBe(civilToDays(2000, 12, 31));
-		expect(periodEnd({ year: 2024, month: 2, precision: 'month' })).toEqual({ year: 2024, month: 2, day: 29 });
-		expect(toEndDayNumber({ year: 2000, month: 5, day: 3, precision: 'day' })).toBe(civilToDays(2000, 5, 3));
+		expect(periodEnd({ year: 2024, month: 2, precision: 'month' })).toEqual({
+			year: 2024,
+			month: 2,
+			day: 29
+		});
+		expect(toEndDayNumber({ year: 2000, month: 5, day: 3, precision: 'day' })).toBe(
+			civilToDays(2000, 5, 3)
+		);
 	});
 
 	it('defaults missing month and day fields to 1', () => {
@@ -121,7 +127,9 @@ describe('periods', () => {
 	});
 
 	it('compares dates by their start day', () => {
-		expect(compareDates({ year: -5, precision: 'year' }, { year: 1, precision: 'year' })).toBeLessThan(0);
+		expect(
+			compareDates({ year: -5, precision: 'year' }, { year: 1, precision: 'year' })
+		).toBeLessThan(0);
 	});
 });
 
@@ -134,7 +142,9 @@ describe('addDuration', () => {
 
 	it('clamps to the end of the month when adding months', () => {
 		expect(addDuration(jan31, { amount: 1, unit: 'months' })).toBe(civilToDays(2023, 2, 28));
-		expect(addDuration({ ...jan31, year: 2024 }, { amount: 1, unit: 'months' })).toBe(civilToDays(2024, 2, 29));
+		expect(addDuration({ ...jan31, year: 2024 }, { amount: 1, unit: 'months' })).toBe(
+			civilToDays(2024, 2, 29)
+		);
 	});
 
 	it('adds years from 29 February to 28 February', () => {
@@ -143,11 +153,15 @@ describe('addDuration', () => {
 	});
 
 	it('crosses from BC into AD', () => {
-		expect(addDuration({ year: -1, precision: 'year' }, { amount: 2, unit: 'years' })).toBe(civilToDays(1, 1, 1));
+		expect(addDuration({ year: -1, precision: 'year' }, { amount: 2, unit: 'years' })).toBe(
+			civilToDays(1, 1, 1)
+		);
 	});
 
 	it('starts year-only durations on 1 January', () => {
-		expect(addDuration({ year: 10, precision: 'year' }, { amount: 3, unit: 'months' })).toBe(civilToDays(10, 4, 1));
+		expect(addDuration({ year: 10, precision: 'year' }, { amount: 3, unit: 'months' })).toBe(
+			civilToDays(10, 4, 1)
+		);
 	});
 });
 
@@ -157,8 +171,16 @@ describe('shifting dates', () => {
 	});
 
 	it('moves a month-only date across a year boundary', () => {
-		expect(shiftDate({ year: 0, month: 12, precision: 'month' }, 1)).toEqual({ year: 1, month: 1, precision: 'month' });
-		expect(shiftDate({ year: 1, month: 1, precision: 'month' }, -1)).toEqual({ year: 0, month: 12, precision: 'month' });
+		expect(shiftDate({ year: 0, month: 12, precision: 'month' }, 1)).toEqual({
+			year: 1,
+			month: 1,
+			precision: 'month'
+		});
+		expect(shiftDate({ year: 1, month: 1, precision: 'month' }, -1)).toEqual({
+			year: 0,
+			month: 12,
+			precision: 'month'
+		});
 	});
 
 	it('moves a day-precision date by days', () => {
@@ -171,9 +193,19 @@ describe('shifting dates', () => {
 	});
 
 	it('rounds a drag distance to whole units of the precision', () => {
-		expect(shiftDateByDays({ year: 100, precision: 'year' }, 500)).toEqual({ year: 101, precision: 'year' });
-		expect(shiftDateByDays({ year: 100, precision: 'year' }, 100)).toEqual({ year: 100, precision: 'year' });
-		expect(shiftDateByDays({ year: 100, month: 1, precision: 'month' }, 61)).toEqual({ year: 100, month: 3, precision: 'month' });
+		expect(shiftDateByDays({ year: 100, precision: 'year' }, 500)).toEqual({
+			year: 101,
+			precision: 'year'
+		});
+		expect(shiftDateByDays({ year: 100, precision: 'year' }, 100)).toEqual({
+			year: 100,
+			precision: 'year'
+		});
+		expect(shiftDateByDays({ year: 100, month: 1, precision: 'month' }, 61)).toEqual({
+			year: 100,
+			month: 3,
+			precision: 'month'
+		});
 	});
 
 	it('builds dates of each precision from a day number', () => {

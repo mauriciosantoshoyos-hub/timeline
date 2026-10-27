@@ -65,3 +65,7 @@ export const layoutEvents = (
 
 export const rowCount = (placed: readonly PlacedEvent[]): number =>
 	placed.reduce((max, p) => Math.max(max, p.row + 1), 0);
+
+/** Events at least partly inside the visible width, with some margin. */
+export const inView = (placed: readonly PlacedEvent[], width: number, margin = 50): PlacedEvent[] =>
+	placed.filter((p) => p.right >= -margin && p.left <= width + margin);

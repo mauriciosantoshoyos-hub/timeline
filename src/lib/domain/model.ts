@@ -1,4 +1,10 @@
-import { addDuration, toDayNumber, toEndDayNumber, type Duration, type TimelineDate } from './dates';
+import {
+	addDuration,
+	toDayNumber,
+	toEndDayNumber,
+	type Duration,
+	type TimelineDate
+} from './dates';
 
 export type Shape = 'circle' | 'square' | 'diamond' | 'bar';
 export const SHAPES: readonly Shape[] = ['circle', 'square', 'diamond', 'bar'];
@@ -74,7 +80,9 @@ export const hasDuration = (event: Pick<TimelineEvent, 'duration'>): boolean =>
 export const eventSpan = (event: Pick<TimelineEvent, 'date' | 'duration'>): DayRange => {
 	const startDay = toDayNumber(event.date);
 	const endDay =
-		event.duration && event.duration.amount > 0 ? addDuration(event.date, event.duration) : startDay;
+		event.duration && event.duration.amount > 0
+			? addDuration(event.date, event.duration)
+			: startDay;
 	return { startDay, endDay };
 };
 

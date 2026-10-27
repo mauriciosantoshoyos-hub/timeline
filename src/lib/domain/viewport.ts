@@ -23,7 +23,12 @@ export const clampViewport = (v: Viewport, bounds: DayRange): Viewport => {
 };
 
 /** Zooms by `factor` (>1 zooms in) keeping the day under pixel `anchorX` fixed. */
-export const zoomAt = (v: Viewport, factor: number, anchorX: number, bounds: DayRange): Viewport => {
+export const zoomAt = (
+	v: Viewport,
+	factor: number,
+	anchorX: number,
+	bounds: DayRange
+): Viewport => {
 	const anchorDay = xToDay(v, anchorX);
 	const span = daysVisible(v) / factor;
 	const startDay = anchorDay - (anchorX / v.width) * span;
@@ -33,10 +38,7 @@ export const zoomAt = (v: Viewport, factor: number, anchorX: number, bounds: Day
 /** Pans by a pixel distance; dragging right (positive dx) moves back in time. */
 export const panBy = (v: Viewport, dx: number, bounds: DayRange): Viewport => {
 	const shift = dx / pixelsPerDay(v);
-	return clampViewport(
-		{ ...v, startDay: v.startDay - shift, endDay: v.endDay - shift },
-		bounds
-	);
+	return clampViewport({ ...v, startDay: v.startDay - shift, endDay: v.endDay - shift }, bounds);
 };
 
 const FIT_PADDING = 0.05;

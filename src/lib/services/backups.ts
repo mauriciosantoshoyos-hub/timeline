@@ -31,7 +31,9 @@ export const makeBackupService = ({ store, backups, archives, clock, keep, log }
 		const fileName = backupFileName(timeline.id, clock.now());
 		await backups.write(fileName, archive.value.bytes);
 		const all = [...existing, { fileName, timelineId: timeline.id, createdAt: clock.now() }];
-		await Promise.all(backupsToPrune(all, timeline.id, keep).map((b) => backups.remove(b.fileName)));
+		await Promise.all(
+			backupsToPrune(all, timeline.id, keep).map((b) => backups.remove(b.fileName))
+		);
 		return true;
 	};
 

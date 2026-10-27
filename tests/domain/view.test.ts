@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { civilToDays } from '../../src/lib/domain/dates';
 import { layoutEvents, MARKER_SIZE, rowCount } from '../../src/lib/domain/layout';
-import { approxStepDays, chooseStep, stepPrecision, tickLabel, ticks } from '../../src/lib/domain/ticks';
+import {
+	approxStepDays,
+	chooseStep,
+	stepPrecision,
+	tickLabel,
+	ticks
+} from '../../src/lib/domain/ticks';
 import {
 	clampViewport,
 	dayToX,
@@ -30,7 +36,9 @@ describe('viewport', () => {
 	});
 
 	it('cannot zoom in below the minimum span or out past the bounds', () => {
-		expect(zoomAt(view, 1e9, 500, bounds).endDay - zoomAt(view, 1e9, 500, bounds).startDay).toBe(MIN_VISIBLE_DAYS);
+		expect(zoomAt(view, 1e9, 500, bounds).endDay - zoomAt(view, 1e9, 500, bounds).startDay).toBe(
+			MIN_VISIBLE_DAYS
+		);
 		expect(zoomAt(view, 1e-9, 500, bounds)).toEqual({ ...bounds, width: 1000 });
 	});
 
@@ -44,7 +52,10 @@ describe('viewport', () => {
 	});
 
 	it('clamps a viewport larger than the bounds to the bounds', () => {
-		expect(clampViewport({ startDay: -5, endDay: 50000, width: 10 }, bounds)).toEqual({ ...bounds, width: 10 });
+		expect(clampViewport({ startDay: -5, endDay: 50000, width: 10 }, bounds)).toEqual({
+			...bounds,
+			width: 10
+		});
 	});
 
 	it('fits a range with padding', () => {
@@ -59,7 +70,12 @@ describe('viewport', () => {
 	});
 
 	it('unions spans and returns null for none', () => {
-		expect(unionRange([{ startDay: 5, endDay: 6 }, { startDay: 1, endDay: 3 }])).toEqual({ startDay: 1, endDay: 6 });
+		expect(
+			unionRange([
+				{ startDay: 5, endDay: 6 },
+				{ startDay: 1, endDay: 3 }
+			])
+		).toEqual({ startDay: 1, endDay: 6 });
 		expect(unionRange([])).toBeNull();
 	});
 });
@@ -77,7 +93,10 @@ describe('ticks', () => {
 	});
 
 	it('falls back to the coarsest step for huge spans', () => {
-		expect(chooseStep({ startDay: 0, endDay: 1e12, width: 100 })).toEqual({ unit: 'millennium', count: 5 });
+		expect(chooseStep({ startDay: 0, endDay: 1e12, width: 100 })).toEqual({
+			unit: 'millennium',
+			count: 5
+		});
 	});
 
 	it('maps steps to date precisions', () => {
@@ -95,14 +114,23 @@ describe('ticks', () => {
 	});
 
 	it('places month ticks on the 1st of each month across a year boundary', () => {
-		const result = ticks({ startDay: civilToDays(0, 11, 15), endDay: civilToDays(1, 2, 15), width: 400 });
+		const result = ticks({
+			startDay: civilToDays(0, 11, 15),
+			endDay: civilToDays(1, 2, 15),
+			width: 400
+		});
 		expect(result.map((t) => t.label)).toEqual(['Dec 1 BC', 'Jan 1 AD', 'Feb 1 AD']);
 	});
 
 	it('places day ticks and labels them with the full date', () => {
 		const start = civilToDays(2024, 2, 27);
 		const result = ticks({ startDay: start, endDay: start + 3, width: 400 });
-		expect(result.map((t) => t.label)).toEqual(['27 Feb 2024 AD', '28 Feb 2024 AD', '29 Feb 2024 AD', '1 Mar 2024 AD']);
+		expect(result.map((t) => t.label)).toEqual([
+			'27 Feb 2024 AD',
+			'28 Feb 2024 AD',
+			'29 Feb 2024 AD',
+			'1 Mar 2024 AD'
+		]);
 	});
 
 	it('labels decade, century, and millennium ticks with the year', () => {
@@ -110,7 +138,11 @@ describe('ticks', () => {
 	});
 
 	it('spaces ticks at least the minimum distance apart', () => {
-		const result = ticks({ startDay: civilToDays(-19999, 1, 1), endDay: civilToDays(3000, 12, 31), width: 1200 });
+		const result = ticks({
+			startDay: civilToDays(-19999, 1, 1),
+			endDay: civilToDays(3000, 12, 31),
+			width: 1200
+		});
 		const gaps = result.slice(1).map((t, i) => t.x - result[i].x);
 		expect(Math.min(...gaps)).toBeGreaterThanOrEqual(80);
 	});
@@ -118,11 +150,18 @@ describe('ticks', () => {
 
 describe('row layout', () => {
 	const measure = (text: string) => text.length * 10;
-	const v: Viewport = { startDay: civilToDays(0, 1, 1), endDay: civilToDays(100, 1, 1), width: 1000 };
+	const v: Viewport = {
+		startDay: civilToDays(0, 1, 1),
+		endDay: civilToDays(100, 1, 1),
+		width: 1000
+	};
 
 	it('puts non-overlapping events on the first row', () => {
 		const placed = layoutEvents(
-			[makeEvent({ id: 'a', title: 'A', date: year(1) }), makeEvent({ id: 'b', title: 'B', date: year(50) })],
+			[
+				makeEvent({ id: 'a', title: 'A', date: year(1) }),
+				makeEvent({ id: 'b', title: 'B', date: year(50) })
+			],
 			v,
 			measure
 		);
@@ -140,7 +179,11 @@ describe('row layout', () => {
 			v,
 			measure
 		);
-		expect(Object.fromEntries(placed.map((p) => [p.event.id, p.row]))).toEqual({ a: 0, b: 1, c: 0 });
+		expect(Object.fromEntries(placed.map((p) => [p.event.id, p.row]))).toEqual({
+			a: 0,
+			b: 1,
+			c: 0
+		});
 	});
 
 	it('stacks overlapping duration bars and gives them a width', () => {
@@ -159,7 +202,11 @@ describe('row layout', () => {
 
 	it('stacks identical events deterministically by id', () => {
 		const same = { title: 'X', date: day(50, 1, 1) };
-		const placed = layoutEvents([makeEvent({ id: 'b', ...same }), makeEvent({ id: 'a', ...same })], v, measure);
+		const placed = layoutEvents(
+			[makeEvent({ id: 'b', ...same }), makeEvent({ id: 'a', ...same })],
+			v,
+			measure
+		);
 		expect(placed.map((p) => [p.event.id, p.row])).toEqual([
 			['a', 0],
 			['b', 1]

@@ -6,25 +6,49 @@ import { makeBackupService } from '../../src/lib/services/backups';
 import { makePdfService } from '../../src/lib/services/pdfExport';
 import type { PdfDocument } from '../../src/lib/domain/pdf';
 import { makeEvent, makeTimeline, year } from '../builders';
-import { fakeCodec, makeFakeBackups, makeFakeClock, makeFakeFiles, makeFakeStore, makeSeqIds } from '../fakes';
+import {
+	fakeCodec,
+	makeFakeBackups,
+	makeFakeClock,
+	makeFakeFiles,
+	makeFakeStore,
+	makeSeqIds
+} from '../fakes';
 
 const setup = () => {
 	const store = makeFakeStore();
 	const files = makeFakeFiles();
 	const clock = makeFakeClock(Date.UTC(2026, 9, 27, 12, 0));
-	const archives = makeArchiveService({ store, files, codec: fakeCodec, clock, newId: makeSeqIds('n') });
+	const archives = makeArchiveService({
+		store,
+		files,
+		codec: fakeCodec,
+		clock,
+		newId: makeSeqIds('n')
+	});
 	const backupFiles = makeFakeBackups();
 	const log = vi.fn();
 	const backups = makeBackupService({ store, backups: backupFiles, archives, clock, keep: 2, log });
-	store.timelines.set('t', makeTimeline({ id: 't', name: 'Rome: Rise & Fall', updatedAt: clock.now() }));
-	store.events.set('a', makeEvent({
-		id: 'a', timelineId: 't', title: 'Founding',
-		attributes: [
-			{ id: 'x', type: 'image', label: 'map', value: 'upload:map.png' },
-			{ id: 'y', type: 'event_link', label: 'next', value: 'b' }
-		]
-	}));
-	store.events.set('b', makeEvent({ id: 'b', timelineId: 't', title: 'Fall', date: year(476), tags: ['war'] }));
+	store.timelines.set(
+		't',
+		makeTimeline({ id: 't', name: 'Rome: Rise & Fall', updatedAt: clock.now() })
+	);
+	store.events.set(
+		'a',
+		makeEvent({
+			id: 'a',
+			timelineId: 't',
+			title: 'Founding',
+			attributes: [
+				{ id: 'x', type: 'image', label: 'map', value: 'upload:map.png' },
+				{ id: 'y', type: 'event_link', label: 'next', value: 'b' }
+			]
+		})
+	);
+	store.events.set(
+		'b',
+		makeEvent({ id: 'b', timelineId: 't', title: 'Fall', date: year(476), tags: ['war'] })
+	);
 	files.data.set('map.png', new Uint8Array([9, 9]));
 	return { store, files, clock, archives, backups, backupFiles, log };
 };
@@ -49,15 +73,23 @@ describe('archive service', () => {
 	it('fails the export when an uploaded file is missing on disk', async () => {
 		const s = setup();
 		s.files.data.clear();
-		expect(await s.archives.exportTimeline('t')).toMatchObject({ ok: false, error: { message: expect.stringContaining('map.png') } });
+		expect(await s.archives.exportTimeline('t')).toMatchObject({
+			ok: false,
+			error: { message: expect.stringContaining('map.png') }
+		});
 		expect((await s.archives.exportTimeline('nope')).ok).toBe(false);
 	});
 
 	it('imports an export as a new timeline with new ids, remapped links, and copied files', async () => {
 		const s = setup();
 		const exported = await s.archives.exportTimeline('t');
-		const result = await s.archives.importArchive(exported.ok ? exported.value.bytes : new Uint8Array());
-		expect(result).toMatchObject({ ok: true, value: { name: 'Rome: Rise & Fall', id: expect.stringMatching(/^n/) } });
+		const result = await s.archives.importArchive(
+			exported.ok ? exported.value.bytes : new Uint8Array()
+		);
+		expect(result).toMatchObject({
+			ok: true,
+			value: { name: 'Rome: Rise & Fall', id: expect.stringMatching(/^n/) }
+		});
 		const newId = result.ok ? result.value.id : '';
 		const imported = await s.store.listEvents(newId);
 		expect(imported).toHaveLength(2);
@@ -73,10 +105,20 @@ describe('archive service', () => {
 	it('saves nothing when the archive is invalid', async () => {
 		const s = setup();
 		const before = s.store.commits.length;
-		expect(await s.archives.importArchive(new Uint8Array([1, 2, 3]))).toMatchObject({ ok: false, error: { kind: 'invalid' } });
-		expect((await s.archives.importArchive(fakeCodec.pack({ json: '{oops', files: new Map() }))).ok).toBe(false);
-		const doc = toArchiveDocument(makeTimeline(), [makeEvent({ attributes: [{ id: 'f', type: 'image', label: '', value: 'upload:gone.png' }] })]);
-		expect(await s.archives.importArchive(pack(doc))).toMatchObject({ ok: false, error: { message: expect.stringContaining('gone.png') } });
+		expect(await s.archives.importArchive(new Uint8Array([1, 2, 3]))).toMatchObject({
+			ok: false,
+			error: { kind: 'invalid' }
+		});
+		expect(
+			(await s.archives.importArchive(fakeCodec.pack({ json: '{oops', files: new Map() }))).ok
+		).toBe(false);
+		const doc = toArchiveDocument(makeTimeline(), [
+			makeEvent({ attributes: [{ id: 'f', type: 'image', label: '', value: 'upload:gone.png' }] })
+		]);
+		expect(await s.archives.importArchive(pack(doc))).toMatchObject({
+			ok: false,
+			error: { message: expect.stringContaining('gone.png') }
+		});
 		expect(s.store.commits.length).toBe(before);
 		expect(s.files.data.size).toBe(1);
 	});
@@ -84,7 +126,9 @@ describe('archive service', () => {
 	it('ignores archive entries outside files/', async () => {
 		const s = setup();
 		const doc = toArchiveDocument(makeTimeline(), []);
-		const result = await s.archives.importArchive(pack(doc, { 'other/x.txt': new Uint8Array([1]) }));
+		const result = await s.archives.importArchive(
+			pack(doc, { 'other/x.txt': new Uint8Array([1]) })
+		);
 		expect(result.ok).toBe(true);
 		expect(s.files.data.size).toBe(1);
 	});
@@ -116,7 +160,9 @@ describe('backup service', () => {
 		const s = setup();
 		s.files.data.clear();
 		expect(await s.backups.runBackups()).toBe(0);
-		expect(s.log).toHaveBeenCalledWith(expect.stringContaining('Backup of "Rome: Rise & Fall" failed'));
+		expect(s.log).toHaveBeenCalledWith(
+			expect.stringContaining('Backup of "Rome: Rise & Fall" failed')
+		);
 	});
 
 	it('lists backups newest first with the current timeline name', async () => {
@@ -132,7 +178,10 @@ describe('backup service', () => {
 		await s.backups.runBackups();
 		const [backup] = await s.backups.list();
 		const result = await s.backups.restore(backup.fileName);
-		expect(result).toMatchObject({ ok: true, value: { name: 'Rome: Rise & Fall (restored 2026-10-27 12:00)' } });
+		expect(result).toMatchObject({
+			ok: true,
+			value: { name: 'Rome: Rise & Fall (restored 2026-10-27 12:00)' }
+		});
 		expect(s.store.timelines.size).toBe(2);
 		expect((await s.backups.restore('missing__1.zip')).ok).toBe(false);
 	});
@@ -142,7 +191,12 @@ describe('auto backup', () => {
 	it('runs backups on each interval tick and can be stopped', async () => {
 		const clock = makeFakeClock();
 		const runBackups = vi.fn(async () => 1);
-		const stop = startAutoBackup({ clock, backups: { runBackups }, intervalMs: 300_000, log: vi.fn() });
+		const stop = startAutoBackup({
+			clock,
+			backups: { runBackups },
+			intervalMs: 300_000,
+			log: vi.fn()
+		});
 		expect(clock.tasks[0].ms).toBe(300_000);
 		clock.tasks[0].task();
 		await vi.waitFor(() => expect(runBackups).toHaveBeenCalledTimes(1));
@@ -153,7 +207,9 @@ describe('auto backup', () => {
 	it('skips a tick while the previous run is still going', async () => {
 		const clock = makeFakeClock();
 		const gate = { release: () => {} };
-		const runBackups = vi.fn(() => new Promise<number>((resolve) => (gate.release = () => resolve(0))));
+		const runBackups = vi.fn(
+			() => new Promise<number>((resolve) => (gate.release = () => resolve(0)))
+		);
 		startAutoBackup({ clock, backups: { runBackups }, intervalMs: 1, log: vi.fn() });
 		clock.tasks[0].task();
 		clock.tasks[0].task();
@@ -184,7 +240,10 @@ describe('pdf service', () => {
 	const setupPdf = () => {
 		const s = setup();
 		const docs: PdfDocument[] = [];
-		const pdf = makePdfService({ store: s.store, render: async (doc) => (docs.push(doc), new Uint8Array([37])) });
+		const pdf = makePdfService({
+			store: s.store,
+			render: async (doc) => (docs.push(doc), new Uint8Array([37]))
+		});
 		return { pdf, docs };
 	};
 	const titles = (doc: PdfDocument) =>
@@ -193,7 +252,10 @@ describe('pdf service', () => {
 	it('renders all events sorted as requested', async () => {
 		const { pdf, docs } = setupPdf();
 		const result = await pdf.exportPdf('t', { sortKey: 'title', direction: 'asc' });
-		expect(result).toEqual({ ok: true, value: { fileName: 'Rome-Rise-Fall.pdf', bytes: new Uint8Array([37]) } });
+		expect(result).toEqual({
+			ok: true,
+			value: { fileName: 'Rome-Rise-Fall.pdf', bytes: new Uint8Array([37]) }
+		});
 		expect(titles(docs[0])).toEqual(['Fall', 'Founding']);
 	});
 

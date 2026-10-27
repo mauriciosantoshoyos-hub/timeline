@@ -26,8 +26,14 @@ const deleteEvents = async (tx: Tx, ids: string[]): Promise<void> => {
 
 const deleteTimelines = async (tx: Tx, ids: string[]): Promise<void> => {
 	if (!ids.length) return;
-	const owned = await tx.select({ id: events.id }).from(events).where(inArray(events.timelineId, ids));
-	await deleteEvents(tx, owned.map((e) => e.id));
+	const owned = await tx
+		.select({ id: events.id })
+		.from(events)
+		.where(inArray(events.timelineId, ids));
+	await deleteEvents(
+		tx,
+		owned.map((e) => e.id)
+	);
 	await tx.delete(timelines).where(inArray(timelines.id, ids));
 };
 
@@ -46,8 +52,11 @@ export const makeDbStore = (db: Db, now: () => number): TimelineStore => {
 	const hydrate = async (rows: (typeof events.$inferSelect)[]): Promise<TimelineEvent[]> => {
 		const ids = rows.map((r) => r.id);
 		if (!ids.length) return [];
-		const attrs: AttributeRow[] = await db.select().from(eventAttributes)
-			.where(inArray(eventAttributes.eventId, ids)).orderBy(asc(eventAttributes.position));
+		const attrs: AttributeRow[] = await db
+			.select()
+			.from(eventAttributes)
+			.where(inArray(eventAttributes.eventId, ids))
+			.orderBy(asc(eventAttributes.position));
 		const tags: TagRow[] = await db.select().from(eventTags).where(inArray(eventTags.eventId, ids));
 		const attrsBy = groupBy(attrs, (a) => a.eventId);
 		const tagsBy = groupBy(tags, (t) => t.eventId);
@@ -63,12 +72,18 @@ export const makeDbStore = (db: Db, now: () => number): TimelineStore => {
 		},
 		listEvents: async (timelineId) =>
 			hydrate(
-				await db.select().from(events).where(eq(events.timelineId, timelineId))
+				await db
+					.select()
+					.from(events)
+					.where(eq(events.timelineId, timelineId))
 					.orderBy(asc(events.startDay), asc(events.title))
 			),
-		getEvent: async (id) => (await hydrate(await db.select().from(events).where(eq(events.id, id))))[0] ?? null,
+		getEvent: async (id) =>
+			(await hydrate(await db.select().from(events).where(eq(events.id, id))))[0] ?? null,
 		usedUploads: async () => {
-			const rows = await db.select({ value: eventAttributes.value }).from(eventAttributes)
+			const rows = await db
+				.select({ value: eventAttributes.value })
+				.from(eventAttributes)
 				.where(like(eventAttributes.value, `${UPLOAD_PREFIX}%`));
 			return new Set(rows.map((r) => uploadName(r.value)));
 		},
@@ -78,7 +93,10 @@ export const makeDbStore = (db: Db, now: () => number): TimelineStore => {
 				await deleteEvents(tx, [...(changes.deleteEventIds ?? [])]);
 				for (const t of changes.timelines ?? []) {
 					const row = toTimelineRow(t);
-					await tx.insert(timelines).values(row).onConflictDoUpdate({ target: timelines.id, set: row });
+					await tx
+						.insert(timelines)
+						.values(row)
+						.onConflictDoUpdate({ target: timelines.id, set: row });
 				}
 				for (const e of changes.events ?? []) await upsertEvent(tx, e, now());
 			})

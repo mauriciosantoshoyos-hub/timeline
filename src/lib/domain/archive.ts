@@ -64,7 +64,10 @@ export const archiveUploads = (doc: Pick<ArchiveDocument, 'events'>): string[] =
 	)
 ];
 
-const checkDocument = (doc: ArchiveDocument, files: ReadonlySet<string>): Result<ArchiveDocument> => {
+const checkDocument = (
+	doc: ArchiveDocument,
+	files: ReadonlySet<string>
+): Result<ArchiveDocument> => {
 	const range = validateTimelineRange(doc.timeline);
 	if (!range.ok) return range;
 	const ids = new Set(doc.events.map((e) => e.id));

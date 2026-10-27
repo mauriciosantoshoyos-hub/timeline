@@ -11,13 +11,15 @@ type TagRow = typeof eventTags.$inferSelect;
 /** DB reads are validated so a corrupted row fails loudly instead of spreading bad data. */
 const parseJsonColumn = <T>(schema: z.ZodType<T>, text: string, where: string): T => {
 	const parsed = schema.safeParse(JSON.parse(text));
-	if (!parsed.success) throw new Error(`Corrupted ${where} in the database: ${parsed.error.message}`);
+	if (!parsed.success)
+		throw new Error(`Corrupted ${where} in the database: ${parsed.error.message}`);
 	return parsed.data;
 };
 
 const parseColumn = <T>(schema: z.ZodType<T>, value: unknown, where: string): T => {
 	const parsed = schema.safeParse(value);
-	if (!parsed.success) throw new Error(`Corrupted ${where} in the database: ${parsed.error.message}`);
+	if (!parsed.success)
+		throw new Error(`Corrupted ${where} in the database: ${parsed.error.message}`);
 	return parsed.data;
 };
 
@@ -49,19 +51,32 @@ export const toEvent = (row: EventRow, attrs: AttributeRow[], tags: TagRow[]): T
 		title: row.title,
 		date: parseColumn(
 			dateSchema,
-			{ year: row.year, month: nullToUndefined(row.month), day: nullToUndefined(row.day), precision: row.precision },
+			{
+				year: row.year,
+				month: nullToUndefined(row.month),
+				day: nullToUndefined(row.day),
+				precision: row.precision
+			},
 			`date of ${where}`
 		),
 		duration:
 			row.durationAmount === null
 				? null
-				: parseColumn(durationSchema, { amount: row.durationAmount, unit: row.durationUnit }, `duration of ${where}`),
+				: parseColumn(
+						durationSchema,
+						{ amount: row.durationAmount, unit: row.durationUnit },
+						`duration of ${where}`
+					),
 		summary: row.summary,
 		description: row.description,
 		tags: tags.map((t) => t.tag).sort(),
 		style: parseJsonColumn(styleSchema, row.style, `style of ${where}`),
 		attributes: attrs.map((a) =>
-			parseColumn(attributeSchema, { id: a.id, type: a.type, label: a.label, value: a.value }, `attribute of ${where}`)
+			parseColumn(
+				attributeSchema,
+				{ id: a.id, type: a.type, label: a.label, value: a.value },
+				`attribute of ${where}`
+			)
 		)
 	};
 };

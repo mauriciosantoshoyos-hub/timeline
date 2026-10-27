@@ -97,7 +97,9 @@ describe('event range rule', () => {
 
 	it('lists events that fall outside a shrunk range', () => {
 		const events = [makeEvent({ id: 'a', date: year(1) }), makeEvent({ id: 'b', date: year(8) })];
-		expect(eventsOutsideRange(events, { start: year(0), end: year(5) }).map((e) => e.id)).toEqual(['b']);
+		expect(eventsOutsideRange(events, { start: year(0), end: year(5) }).map((e) => e.id)).toEqual([
+			'b'
+		]);
 	});
 });
 
@@ -112,7 +114,8 @@ describe('event links', () => {
 		const result = validateEventLinks('a', [link('l', 'other-timeline-event', 'Ref')], ids);
 		expect(result).toEqual({
 			ok: false,
-			error: 'The link "Ref" must point to another event in this timeline. Choose an event from the list.'
+			error:
+				'The link "Ref" must point to another event in this timeline. Choose an event from the list.'
 		});
 	});
 

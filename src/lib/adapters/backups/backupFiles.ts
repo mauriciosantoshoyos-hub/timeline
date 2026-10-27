@@ -6,9 +6,7 @@ export const makeBackupFiles = (dir: string): BackupFiles => {
 	const store = makeDirStore(dir);
 	return {
 		list: async () =>
-			(await store.list())
-				.map(parseBackupFileName)
-				.filter((b): b is BackupInfo => b !== null),
+			(await store.list()).map(parseBackupFileName).filter((b): b is BackupInfo => b !== null),
 		write: store.write,
 		read: store.read,
 		remove: store.remove

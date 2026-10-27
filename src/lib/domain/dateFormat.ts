@@ -15,8 +15,7 @@ const MONTH_NAMES = [
 	'Dec'
 ];
 
-export const formatYear = (year: number): string =>
-	year > 0 ? `${year} AD` : `${1 - year} BC`;
+export const formatYear = (year: number): string => (year > 0 ? `${year} AD` : `${1 - year} BC`);
 
 export const formatDate = (date: TimelineDate): string => {
 	const year = formatYear(date.year);

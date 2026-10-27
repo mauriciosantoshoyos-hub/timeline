@@ -32,7 +32,12 @@ export const createApp = async (config: Config) => {
 		keep: config.backupKeep,
 		log
 	});
-	const stopAutoBackup = startAutoBackup({ clock, backups, intervalMs: config.backupIntervalMs, log });
+	const stopAutoBackup = startAutoBackup({
+		clock,
+		backups,
+		intervalMs: config.backupIntervalMs,
+		log
+	});
 	return {
 		timelines: makeTimelineService({ store, files, clock, newId }),
 		events: makeEventService({ store, files, clock, newId }),

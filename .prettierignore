@@ -8,3 +8,6 @@ drizzle
 *.md~
 test-results
 playwright-report
+
+# Hand-written docs
+*.md

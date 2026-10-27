@@ -29,4 +29,5 @@ export const download = (bytes: Uint8Array, fileName: string, type: string): Res
 export const respondFile = (
 	result: AppResult<{ fileName: string; bytes: Uint8Array }>,
 	type: string
-): Response => (result.ok ? download(result.value.bytes, result.value.fileName, type) : respond(result));
+): Response =>
+	result.ok ? download(result.value.bytes, result.value.fileName, type) : respond(result);

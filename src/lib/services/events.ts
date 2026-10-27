@@ -25,7 +25,10 @@ const checkEvent = async (
 export const makeEventService = ({ store, files, clock, newId }: Deps) => {
 	const touch = (timeline: Timeline): Timeline => ({ ...timeline, updatedAt: clock.now() });
 
-	const save = async (timeline: Timeline, event: TimelineEvent): Promise<AppResult<TimelineEvent>> => {
+	const save = async (
+		timeline: Timeline,
+		event: TimelineEvent
+	): Promise<AppResult<TimelineEvent>> => {
 		const checked = await checkEvent(store, timeline, event);
 		if (!checked.ok) return checked;
 		await store.commit({ events: [event], timelines: [touch(timeline)] });
@@ -75,13 +78,18 @@ export const makeEventService = ({ store, files, clock, newId }: Deps) => {
 		if (!existing) return notFound('Event');
 		const timeline = (await store.getTimeline(existing.timelineId)) as Timeline;
 		const events = await store.listEvents(timeline.id);
-		await store.commit({ ...deleteEventsChanges(events, new Set([id])), timelines: [touch(timeline)] });
+		await store.commit({
+			...deleteEventsChanges(events, new Set([id])),
+			timelines: [touch(timeline)]
+		});
 		await removeUnusedUploads({ store, files });
 		return ok(true);
 	};
 
 	const list = async (timelineId: string): Promise<AppResult<TimelineEvent[]>> =>
-		(await store.getTimeline(timelineId)) ? ok(await store.listEvents(timelineId)) : notFound('Timeline');
+		(await store.getTimeline(timelineId))
+			? ok(await store.listEvents(timelineId))
+			: notFound('Timeline');
 
 	return { create, update, duplicate, deletePreview, remove, list };
 };

@@ -21,7 +21,20 @@ export default ts.config(
 			'no-var': 'error',
 			'prefer-const': 'error',
 			'@typescript-eslint/no-explicit-any': 'error',
-			'@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }]
+			'@typescript-eslint/no-unused-vars': [
+				'error',
+				{ argsIgnorePattern: '^_', varsIgnorePattern: '^_', ignoreRestSiblings: true }
+			]
+		}
+	},
+	{
+		// Svelte destructures $props() with let; its own rule understands runes.
+		files: ['**/*.svelte'],
+		rules: {
+			'prefer-const': 'off',
+			'svelte/prefer-const': 'error',
+			// Links point at external URLs and uploaded files, not app routes.
+			'svelte/no-navigation-without-resolve': 'off'
 		}
 	}
 );

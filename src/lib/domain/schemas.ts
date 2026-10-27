@@ -69,5 +69,7 @@ export type TimelineInput = z.infer<typeof timelineInputSchema>;
 /** Formats a Zod error as a single readable message. */
 export const describeZodError = (error: z.ZodError): string =>
 	error.issues
-		.map((issue) => (issue.path.length ? `${issue.path.join('.')}: ${issue.message}` : issue.message))
+		.map((issue) =>
+			issue.path.length ? `${issue.path.join('.')}: ${issue.message}` : issue.message
+		)
 		.join('; ');

@@ -8,7 +8,10 @@ export type AppResult<T> = Result<T, AppError>;
 
 export const invalid = (message: string): AppResult<never> => err({ kind: 'invalid', message });
 export const notFound = (what: string): AppResult<never> =>
-	err({ kind: 'not_found', message: `${what} not found. It may have been deleted; reload the page.` });
+	err({
+		kind: 'not_found',
+		message: `${what} not found. It may have been deleted; reload the page.`
+	});
 
 /** Converts a plain Result<T, string> into an AppResult with an `invalid` error. */
 export const asInvalid = <T>(result: Result<T>): AppResult<T> =>

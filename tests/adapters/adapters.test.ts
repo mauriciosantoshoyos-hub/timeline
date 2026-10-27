@@ -51,7 +51,12 @@ describe('libSQL store', () => {
 			{ id: 'x3', type: 'event_link', label: 'Next', value: 'e2' }
 		]
 	});
-	const point = makeEvent({ id: 'e2', timelineId: 't', title: 'Point', date: { year: 10, month: 6, precision: 'month' } });
+	const point = makeEvent({
+		id: 'e2',
+		timelineId: 't',
+		title: 'Point',
+		date: { year: 10, month: 6, precision: 'month' }
+	});
 	const yearOnly = makeEvent({ id: 'e3', timelineId: 't', title: 'Year', date: year(-100) });
 
 	it('round-trips timelines and events with every field', async () => {
@@ -72,7 +77,9 @@ describe('libSQL store', () => {
 
 	it('stores day numbers for the start and end of each event', async () => {
 		await store.commit({ timelines: [timeline], events: [full] });
-		const rows = await db.db.all<{ start_day: number; end_day: number }>(sql`select start_day, end_day from events`);
+		const rows = await db.db.all<{ start_day: number; end_day: number }>(
+			sql`select start_day, end_day from events`
+		);
 		expect(rows[0].end_day - rows[0].start_day).toBe(92);
 	});
 
@@ -81,7 +88,9 @@ describe('libSQL store', () => {
 		const later = makeDbStore(db.db, () => 99);
 		await later.commit({ events: [{ ...full, tags: ['c'], attributes: [] }] });
 		expect(await store.getEvent('e1')).toMatchObject({ tags: ['c'], attributes: [] });
-		const [row] = await db.db.all<{ created_at: number; updated_at: number }>(sql`select created_at, updated_at from events`);
+		const [row] = await db.db.all<{ created_at: number; updated_at: number }>(
+			sql`select created_at, updated_at from events`
+		);
 		expect(row).toEqual({ created_at: 42, updated_at: 99 });
 	});
 
@@ -100,7 +109,10 @@ describe('libSQL store', () => {
 	});
 
 	it('deletes a timeline with all of its events', async () => {
-		await store.commit({ timelines: [timeline, { ...timeline, id: 'u', name: 'Other' }], events: [full, point] });
+		await store.commit({
+			timelines: [timeline, { ...timeline, id: 'u', name: 'Other' }],
+			events: [full, point]
+		});
 		await store.commit({ deleteTimelineIds: ['t'] });
 		expect((await store.listTimelines()).map((t) => t.id)).toEqual(['u']);
 		const [{ n }] = await db.db.all<{ n: number }>(sql`select count(*) as n from event_tags`);
@@ -170,7 +182,9 @@ describe('file and backup folders', () => {
 		const backups = makeBackupFiles(dir);
 		await backups.write('t1__100.zip', new Uint8Array([1]));
 		await writeFile(join(dir, 'notes.txt'), 'x');
-		expect(await backups.list()).toEqual([{ fileName: 't1__100.zip', timelineId: 't1', createdAt: 100 }]);
+		expect(await backups.list()).toEqual([
+			{ fileName: 't1__100.zip', timelineId: 't1', createdAt: 100 }
+		]);
 		expect(await backups.read('t1__100.zip')).toEqual(new Uint8Array([1]));
 		await backups.remove('t1__100.zip');
 		expect(await backups.list()).toEqual([]);
@@ -179,7 +193,10 @@ describe('file and backup folders', () => {
 
 describe('zip codec', () => {
 	it('packs and unpacks timeline.json with files', () => {
-		const bytes = zipCodec.pack({ json: '{"a":1}', files: new Map([['files/x.bin', new Uint8Array([7])]]) });
+		const bytes = zipCodec.pack({
+			json: '{"a":1}',
+			files: new Map([['files/x.bin', new Uint8Array([7])]])
+		});
 		expect(zipCodec.unpack(bytes)).toEqual({
 			ok: true,
 			value: { json: '{"a":1}', files: new Map([['files/x.bin', new Uint8Array([7])]]) }
@@ -194,8 +211,14 @@ describe('zip codec', () => {
 	});
 
 	it('rejects archives that unpack beyond the size limit', () => {
-		const bytes = zipCodec.pack({ json: '{}', files: new Map([['files/big', new Uint8Array(100)]]) });
-		expect(makeZipCodec(50).unpack(bytes)).toEqual({ ok: false, error: 'The archive is too large to import.' });
+		const bytes = zipCodec.pack({
+			json: '{}',
+			files: new Map([['files/big', new Uint8Array(100)]])
+		});
+		expect(makeZipCodec(50).unpack(bytes)).toEqual({
+			ok: false,
+			error: 'The archive is too large to import.'
+		});
 	});
 
 	it('rejects a zip without timeline.json', () => {
@@ -205,7 +228,10 @@ describe('zip codec', () => {
 
 describe('pdf renderer', () => {
 	it('renders a PDF document', async () => {
-		const doc = buildPdfDocument(makeTimeline(), [makeEvent({ summary: '– 12,000 BC' })], { key: 'date', direction: 'asc' });
+		const doc = buildPdfDocument(makeTimeline(), [makeEvent({ summary: '– 12,000 BC' })], {
+			key: 'date',
+			direction: 'asc'
+		});
 		const bytes = await renderPdf(doc);
 		expect(new TextDecoder().decode(bytes.slice(0, 5))).toBe('%PDF-');
 	});

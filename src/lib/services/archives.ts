@@ -1,6 +1,5 @@
 import {
 	ARCHIVE_FILES_DIR,
-	ARCHIVE_JSON,
 	archiveUploads,
 	parseArchiveDocument,
 	remapEvents,
@@ -24,7 +23,12 @@ type Deps = {
 export type ExportedArchive = { readonly fileName: string; readonly bytes: Uint8Array };
 
 export const archiveFileName = (name: string): string =>
-	`${name.replace(/[^A-Za-z0-9 _-]/g, '').trim().replace(/\s+/g, '-') || 'timeline'}.zip`;
+	`${
+		name
+			.replace(/[^A-Za-z0-9 _-]/g, '')
+			.trim()
+			.replace(/\s+/g, '-') || 'timeline'
+	}.zip`;
 
 const parseJson = (text: string): AppResult<unknown> => {
 	try {
@@ -85,8 +89,19 @@ export const makeArchiveService = ({ store, files, codec, clock, newId }: Deps) 
 		for (const [oldName, newName] of uploadNames) await files.write(newName, uploads.get(oldName)!);
 		const now = clock.now();
 		const name = rename ? rename(doc.timeline.name) : doc.timeline.name;
-		const timeline: Timeline = { ...doc.timeline, name, id: newId(), createdAt: now, updatedAt: now };
-		const events = remapEvents(doc.events, timeline.id, { events: eventIds, uploads: uploadNames }, newId);
+		const timeline: Timeline = {
+			...doc.timeline,
+			name,
+			id: newId(),
+			createdAt: now,
+			updatedAt: now
+		};
+		const events = remapEvents(
+			doc.events,
+			timeline.id,
+			{ events: eventIds, uploads: uploadNames },
+			newId
+		);
 		await store.commit({ timelines: [timeline], events });
 		return ok(timeline);
 	};

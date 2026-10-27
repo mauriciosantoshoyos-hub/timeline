@@ -20,7 +20,9 @@ describe('search', () => {
 	});
 
 	it('matches title, summary, description, and text attributes case-insensitively', () => {
-		expect(['hastings', 'NORMAN', 'defeats', 'sussex', 'location'].every((q) => matchesSearch(event, q))).toBe(true);
+		expect(
+			['hastings', 'NORMAN', 'defeats', 'sussex', 'location'].every((q) => matchesSearch(event, q))
+		).toBe(true);
 	});
 
 	it('does not match URL attributes', () => {
@@ -41,7 +43,9 @@ describe('tag filter', () => {
 	});
 
 	it('collects sorted unique tags', () => {
-		expect(collectTags([makeEvent({ tags: ['b', 'a'] }), makeEvent({ tags: ['a', 'c'] })])).toEqual(['a', 'b', 'c']);
+		expect(collectTags([makeEvent({ tags: ['b', 'a'] }), makeEvent({ tags: ['a', 'c'] })])).toEqual(
+			['a', 'b', 'c']
+		);
 	});
 
 	it('combines search and tags', () => {
@@ -67,13 +71,29 @@ describe('sorting', () => {
 	];
 
 	it('sorts by date, breaking ties by title', () => {
-		expect(sortEvents(events, { key: 'date', direction: 'asc' }).map((e) => e.id)).toEqual(['2', '1', '3']);
-		expect(sortEvents(events, { key: 'date', direction: 'desc' }).map((e) => e.id)).toEqual(['3', '1', '2']);
+		expect(sortEvents(events, { key: 'date', direction: 'asc' }).map((e) => e.id)).toEqual([
+			'2',
+			'1',
+			'3'
+		]);
+		expect(sortEvents(events, { key: 'date', direction: 'desc' }).map((e) => e.id)).toEqual([
+			'3',
+			'1',
+			'2'
+		]);
 	});
 
 	it('sorts by title ignoring case', () => {
-		expect(sortEvents(events, { key: 'title', direction: 'asc' }).map((e) => e.id)).toEqual(['2', '1', '3']);
-		expect(sortEvents(events, { key: 'title', direction: 'desc' }).map((e) => e.id)).toEqual(['3', '1', '2']);
+		expect(sortEvents(events, { key: 'title', direction: 'asc' }).map((e) => e.id)).toEqual([
+			'2',
+			'1',
+			'3'
+		]);
+		expect(sortEvents(events, { key: 'title', direction: 'desc' }).map((e) => e.id)).toEqual([
+			'3',
+			'1',
+			'2'
+		]);
 	});
 
 	it('does not mutate its input', () => {

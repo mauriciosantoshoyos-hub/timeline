@@ -28,7 +28,11 @@ const events = [
 			{ id: 'z', type: 'text', label: 'note', value: 'hi' }
 		]
 	}),
-	makeEvent({ id: 'b', date: year(50), attributes: [{ id: 'w', type: 'document', label: '', value: 'upload:p.png' }] })
+	makeEvent({
+		id: 'b',
+		date: year(50),
+		attributes: [{ id: 'w', type: 'document', label: '', value: 'upload:p.png' }]
+	})
 ];
 const doc = () => JSON.parse(JSON.stringify(toArchiveDocument(timeline, events)));
 
@@ -55,7 +59,9 @@ describe('archive document', () => {
 	});
 
 	it('rejects an unknown schema version', () => {
-		expect(parseArchiveDocument({ ...doc(), schemaVersion: 99 }, new Set(['p.png'])).ok).toBe(false);
+		expect(parseArchiveDocument({ ...doc(), schemaVersion: 99 }, new Set(['p.png'])).ok).toBe(
+			false
+		);
 	});
 
 	it('rejects an invalid timeline range', () => {
@@ -100,10 +106,19 @@ describe('archive document', () => {
 		const remapped = remapEvents(
 			toArchiveDocument(timeline, events).events,
 			'tl-new',
-			{ events: new Map([['a', 'A'], ['b', 'B']]), uploads: new Map([['p.png', 'q.png']]) },
+			{
+				events: new Map([
+					['a', 'A'],
+					['b', 'B']
+				]),
+				uploads: new Map([['p.png', 'q.png']])
+			},
 			() => ids.shift()!
 		);
-		expect(remapped.map((e) => [e.id, e.timelineId])).toEqual([['A', 'tl-new'], ['B', 'tl-new']]);
+		expect(remapped.map((e) => [e.id, e.timelineId])).toEqual([
+			['A', 'tl-new'],
+			['B', 'tl-new']
+		]);
 		expect(remapped[0].attributes.map((a) => [a.id, a.value])).toEqual([
 			['n1', 'B'],
 			['n2', 'upload:q.png'],
@@ -112,7 +127,12 @@ describe('archive document', () => {
 	});
 
 	it('keeps unmapped ids and names unchanged', () => {
-		const [e] = remapEvents(toArchiveDocument(timeline, events).events, 't', { events: new Map(), uploads: new Map() }, () => 'id');
+		const [e] = remapEvents(
+			toArchiveDocument(timeline, events).events,
+			't',
+			{ events: new Map(), uploads: new Map() },
+			() => 'id'
+		);
 		expect(e.id).toBe('a');
 		expect(e.attributes.map((a) => a.value)).toEqual(['b', 'upload:p.png', 'hi']);
 	});
@@ -128,7 +148,11 @@ describe('backups', () => {
 
 	it('names backup files by timeline and time, and parses them back', () => {
 		expect(backupFileName('abc-1', 42)).toBe('abc-1__42.zip');
-		expect(parseBackupFileName('abc-1__42.zip')).toEqual({ fileName: 'abc-1__42.zip', timelineId: 'abc-1', createdAt: 42 });
+		expect(parseBackupFileName('abc-1__42.zip')).toEqual({
+			fileName: 'abc-1__42.zip',
+			timelineId: 'abc-1',
+			createdAt: 42
+		});
 		expect(parseBackupFileName('notes.txt')).toBeNull();
 	});
 
@@ -145,7 +169,9 @@ describe('backups', () => {
 	});
 
 	it('names restored timelines with the backup time', () => {
-		expect(restoredName('Rome', Date.UTC(2026, 0, 2, 3, 4))).toBe('Rome (restored 2026-01-02 03:04)');
+		expect(restoredName('Rome', Date.UTC(2026, 0, 2, 3, 4))).toBe(
+			'Rome (restored 2026-01-02 03:04)'
+		);
 	});
 });
 
@@ -195,7 +221,9 @@ describe('schemas', () => {
 	});
 
 	it('rejects invalid dates through the date validator', () => {
-		const parsed = eventInputSchema.safeParse(eventInput({ date: { year: 2023, month: 2, day: 30, precision: 'day' } }));
+		const parsed = eventInputSchema.safeParse(
+			eventInput({ date: { year: 2023, month: 2, day: 30, precision: 'day' } })
+		);
 		expect(parsed.success).toBe(false);
 		expect(!parsed.success && describeZodError(parsed.error)).toContain('date: Day must be');
 	});

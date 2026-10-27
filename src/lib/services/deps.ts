@@ -35,7 +35,10 @@ export type BackupFiles = {
 	remove(fileName: string): Promise<void>;
 };
 
-export type ArchiveEntries = { readonly json: string; readonly files: ReadonlyMap<string, Uint8Array> };
+export type ArchiveEntries = {
+	readonly json: string;
+	readonly files: ReadonlyMap<string, Uint8Array>;
+};
 
 export type ArchiveCodec = {
 	pack(entries: ArchiveEntries): Uint8Array;

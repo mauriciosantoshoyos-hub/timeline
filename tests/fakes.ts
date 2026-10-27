@@ -26,7 +26,8 @@ export const makeFakeStore = (): TimelineStore & {
 		commits,
 		listTimelines: async () => [...timelines.values()].sort((a, b) => a.name.localeCompare(b.name)),
 		getTimeline: async (id) => timelines.get(id) ?? null,
-		listEvents: async (timelineId) => [...events.values()].filter((e) => e.timelineId === timelineId),
+		listEvents: async (timelineId) =>
+			[...events.values()].filter((e) => e.timelineId === timelineId),
 		getEvent: async (id) => events.get(id) ?? null,
 		usedUploads: async () => new Set([...events.values()].flatMap(eventUploads)),
 		commit: async (changes) => {
@@ -65,7 +66,9 @@ export const makeFakeBackups = (): BackupFiles & { data: Map<string, Uint8Array>
 	};
 };
 
-export const makeFakeClock = (start = 1000): Clock & {
+export const makeFakeClock = (
+	start = 1000
+): Clock & {
 	advance(ms: number): void;
 	tasks: { ms: number; task: () => void; stopped: boolean }[];
 } => {
@@ -102,7 +105,10 @@ export const fakeCodec: ArchiveCodec = {
 		try {
 			const parsed = JSON.parse(new TextDecoder().decode(bytes));
 			const files = new Map<string, Uint8Array>(
-				Object.entries(parsed.files as Record<string, number[]>).map(([k, v]) => [k, new Uint8Array(v)])
+				Object.entries(parsed.files as Record<string, number[]>).map(([k, v]) => [
+					k,
+					new Uint8Array(v)
+				])
 			);
 			return ok({ json: parsed.json as string, files });
 		} catch {

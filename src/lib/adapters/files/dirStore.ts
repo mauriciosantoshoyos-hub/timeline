@@ -19,7 +19,9 @@ export const makeDirStore = (dir: string) => {
 		remove: (name: string): Promise<void> => rm(pathOf(name), { force: true }),
 		list: async (): Promise<string[]> => {
 			try {
-				return (await readdir(dir, { withFileTypes: true })).filter((e) => e.isFile()).map((e) => e.name);
+				return (await readdir(dir, { withFileTypes: true }))
+					.filter((e) => e.isFile())
+					.map((e) => e.name);
 			} catch {
 				return [];
 			}

@@ -118,8 +118,7 @@ const addMonthsToCivil = (c: CivilDate, months: number): CivilDate => {
 export const addDuration = (date: TimelineDate, duration: Duration): number => {
 	const start = periodStart(date);
 	if (duration.unit === 'days') return civilDays(start) + duration.amount;
-	const months =
-		duration.unit === 'months' ? duration.amount : duration.amount * MONTHS_PER_YEAR;
+	const months = duration.unit === 'months' ? duration.amount : duration.amount * MONTHS_PER_YEAR;
 	return civilDays(addMonthsToCivil(start, months));
 };
 
