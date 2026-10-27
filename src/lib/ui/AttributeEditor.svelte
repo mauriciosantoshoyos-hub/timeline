@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import {
 		ATTRIBUTE_TYPES,
 		isUploadRef,
@@ -18,6 +19,17 @@
 	};
 	let { attributes, otherEvents, newId, upload, onchange, onopen }: Props = $props();
 
+	// Local draft so an unfinished link (no event chosen yet) stays on screen without being saved.
+	let draft = $state<Attribute[]>(untrack(() => [...attributes]));
+
+	const isComplete = (a: Attribute): boolean =>
+		a.type !== 'event_link' || otherEvents.some((e) => e.id === a.value);
+
+	const commit = (next: Attribute[]) => {
+		draft = next;
+		onchange(next.filter(isComplete));
+	};
+
 	const TYPE_LABELS: Record<AttributeType, string> = {
 		text: 'Text',
 		image: 'Image',
@@ -27,20 +39,20 @@
 	};
 
 	const update = (index: number, patch: Partial<Attribute>) =>
-		onchange(attributes.map((a, i) => (i === index ? { ...a, ...patch } : a)));
+		commit(draft.map((a, i) => (i === index ? { ...a, ...patch } : a)));
 
 	const changeType = (index: number, type: AttributeType) => update(index, { type, value: '' });
 
-	const remove = (index: number) => onchange(attributes.filter((_, i) => i !== index));
+	const remove = (index: number) => commit(draft.filter((_, i) => i !== index));
 
 	const move = (index: number, by: number) => {
-		const next = [...attributes];
+		const next = [...draft];
 		const [item] = next.splice(index, 1);
 		next.splice(index + by, 0, item);
-		onchange(next);
+		commit(next);
 	};
 
-	const add = () => onchange([...attributes, { id: newId(), type: 'text', label: '', value: '' }]);
+	const add = () => commit([...draft, { id: newId(), type: 'text', label: '', value: '' }]);
 
 	const onFile = async (index: number, e: Event) => {
 		const file = (e.currentTarget as HTMLInputElement).files?.[0];
@@ -57,7 +69,7 @@
 </script>
 
 <ol class="attributes">
-	{#each attributes as attr, index (attr.id)}
+	{#each draft as attr, index (attr.id)}
 		<li class="attribute" data-testid="attribute">
 			<div class="row">
 				<select
@@ -87,7 +99,7 @@
 					type="button"
 					title="Move down"
 					aria-label="Move attribute down"
-					disabled={index === attributes.length - 1}
+					disabled={index === draft.length - 1}
 					onclick={() => move(index, 1)}>↓</button
 				>
 				<button
@@ -161,6 +173,7 @@
 
 <style>
 	.attributes {
+		grid-template-columns: minmax(0, 1fr);
 		list-style: none;
 		padding: 0;
 		margin: 0 0 8px;
@@ -169,6 +182,7 @@
 	}
 	.attribute {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 4px;
 		padding: 8px;
 		border: 1px solid #e5e7eb;
@@ -181,6 +195,20 @@
 	.row input {
 		flex: 1;
 		min-width: 0;
+	}
+	.row select {
+		flex: 0 0 7.5em;
+		min-width: 0;
+	}
+	.row button {
+		flex: 0 0 auto;
+		padding: 0 6px;
+	}
+	.attribute :global(textarea),
+	.attribute :global(input),
+	.attribute :global(select) {
+		max-width: 100%;
+		box-sizing: border-box;
 	}
 	img {
 		max-width: 100%;

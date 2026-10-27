@@ -207,7 +207,14 @@
 </aside>
 
 <style>
+	.panel :global(select),
+	.panel :global(input:not([type='checkbox'], [type='color'])),
+	.panel :global(textarea) {
+		max-width: 100%;
+		box-sizing: border-box;
+	}
 	.panel {
+		overflow-x: hidden;
 		display: flex;
 		flex-direction: column;
 		gap: 10px;
@@ -242,6 +249,7 @@
 		width: 6em;
 	}
 	.style {
+		min-width: 0;
 		display: grid;
 		grid-template-columns: 1fr 1fr;
 		gap: 6px;

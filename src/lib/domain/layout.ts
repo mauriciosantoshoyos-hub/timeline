@@ -10,6 +10,8 @@ export type PlacedEvent = {
 	readonly x: number;
 	/** Bar width in pixels; 0 for a point event. */
 	readonly barWidth: number;
+	/** True when the label is drawn left of the marker because it would run off the right edge. */
+	readonly labelLeft: boolean;
 	/** Horizontal extent the event occupies, including its marker and label. */
 	readonly left: number;
 	readonly right: number;
@@ -27,13 +29,18 @@ const placeEvent = (
 	const span = eventSpan(event);
 	const x = dayToX(v, span.startDay);
 	const barWidth = hasDuration(event) ? Math.max(dayToX(v, span.endDay) - x, MARKER_SIZE) : 0;
-	const labelRight = x + MARKER_SIZE / 2 + LABEL_GAP + measure(event.title, event.style.font);
+	const labelWidth = LABEL_GAP + measure(event.title, event.style.font);
+	const half = MARKER_SIZE / 2;
+	const labelLeft = barWidth === 0 && x + half + labelWidth > v.width && x - half - labelWidth >= 0;
+	if (labelLeft)
+		return { event, x, barWidth, labelLeft, left: x - half - labelWidth, right: x + half };
 	return {
 		event,
 		x,
 		barWidth,
-		left: x - MARKER_SIZE / 2,
-		right: Math.max(labelRight, x + barWidth)
+		labelLeft,
+		left: x - half,
+		right: Math.max(x + half + labelWidth, x + barWidth)
 	};
 };
 

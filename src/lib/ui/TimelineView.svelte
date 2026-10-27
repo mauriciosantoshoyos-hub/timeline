@@ -120,8 +120,14 @@
 
 	const ondblclick = (e: MouseEvent) => {
 		if (!viewport) return;
+		if (!app.bounds) return;
 		const precision = stepPrecision(chooseStep(viewport));
-		void app.addEvent(fromDayNumber(Math.round(xToDay(viewport, localX(e))), precision));
+		const { startDay, endDay } = app.bounds;
+		const clicked = Math.min(
+			Math.max(Math.round(xToDay(viewport, localX(e))), startDay),
+			Math.floor(endDay) - 1
+		);
+		void app.addEvent(fromDayNumber(clicked, precision));
 	};
 
 	const onEventKey = (id: string, e: KeyboardEvent) => {
@@ -164,7 +170,11 @@
 			{#each tickList as tick (tick.day)}
 				<g class="tick" transform="translate({tick.x},0)">
 					<line y1={AXIS_Y - 6} y2={height} class="grid" />
-					<text y={AXIS_Y - 10} text-anchor="middle">{tick.label}</text>
+					<text
+						y={AXIS_Y - 10}
+						text-anchor={tick.x < 40 ? 'start' : tick.x > viewport.width - 40 ? 'end' : 'middle'}
+						>{tick.label}</text
+					>
 				</g>
 			{/each}
 			{#each visible as p (p.event.id)}

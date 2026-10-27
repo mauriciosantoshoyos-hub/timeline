@@ -139,7 +139,7 @@
 						type="button"
 						aria-label="Delete {t.name}"
 						title="Delete"
-						onclick={() => (deleting = t)}>🗑</button
+						onclick={() => (deleting = t)}>✕</button
 					>
 				</li>
 				{#if editing?.id === t.id}
@@ -249,6 +249,7 @@
 
 <style>
 	.left {
+		overflow-x: hidden;
 		display: flex;
 		flex-direction: column;
 		gap: 16px;
@@ -267,7 +268,14 @@
 	}
 	section {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 6px;
+	}
+	section > button,
+	.pdf > * {
+		max-width: 100%;
+		white-space: normal;
+		overflow-wrap: anywhere;
 	}
 	.list {
 		list-style: none;
@@ -303,18 +311,25 @@
 		padding: 4px 0;
 	}
 	.pdf {
-		display: flex;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 		gap: 4px;
-		flex-wrap: wrap;
+	}
+	.pdf button {
+		grid-column: 1 / -1;
 	}
 	.file {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 2px;
 		font-size: 0.85rem;
 	}
 	.none {
 		color: #6b7280;
 		font-size: 0.85rem;
+	}
+	.file input {
+		max-width: 100%;
 	}
 	.shrink-list {
 		max-height: 160px;

@@ -53,12 +53,26 @@ export const chooseStep = (v: Viewport): TickStep => {
 export const stepPrecision = (step: TickStep): Precision =>
 	step.unit === 'day' ? 'day' : step.unit === 'month' ? 'month' : 'year';
 
+/**
+ * Year ticks fall on round displayed years: 100 BC, 100 AD, 200 AD… BC year N is astronomical
+ * year 1 - N, so the BC and AD sides are aligned separately (there is no year 0 to label).
+ */
 const yearTicks = (startDay: number, endDay: number, stepYears: number): number[] => {
-	const first = Math.ceil(daysToCivil(Math.floor(startDay)).year / stepYears) * stepYears;
-	const last = daysToCivil(Math.ceil(endDay)).year;
-	const days: number[] = [];
-	for (let year = first; year <= last; year += stepYears) days.push(civilToDays(year, 1, 1));
-	return days;
+	const firstYear = daysToCivil(Math.floor(startDay)).year;
+	const lastYear = daysToCivil(Math.ceil(endDay)).year;
+	const years: number[] = [];
+	// BC side: astronomical years 1 - k·step for k ≥ 1, ascending.
+	const firstBc = Math.max(1, Math.ceil((1 - Math.min(lastYear, 0)) / stepYears));
+	for (let k = Math.floor((1 - firstYear) / stepYears); k >= firstBc; k--)
+		years.push(1 - k * stepYears);
+	// AD side: k·step for k ≥ 1.
+	for (
+		let y = Math.max(1, Math.ceil(firstYear / stepYears)) * stepYears;
+		y <= lastYear;
+		y += stepYears
+	)
+		years.push(y);
+	return years.map((year) => civilToDays(year, 1, 1)).filter((day) => day >= startDay);
 };
 
 const monthTicks = (startDay: number, endDay: number, stepMonths: number): number[] => {

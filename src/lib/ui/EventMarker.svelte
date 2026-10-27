@@ -28,7 +28,8 @@
 	const event = $derived(placed.event);
 	const half = MARKER_SIZE / 2;
 	const isBar = $derived(placed.barWidth > 0);
-	const labelX = $derived(isBar ? placed.x + 6 : placed.x + half + 4);
+	const flip = $derived(placed.labelLeft);
+	const labelX = $derived(isBar ? placed.x + 6 : flip ? placed.x - half - 4 : placed.x + half + 4);
 </script>
 
 <g
@@ -83,8 +84,12 @@
 			fill={event.style.fillColor}
 		/>
 	{/if}
-	<text x={labelX} y={y + 4} fill={event.style.textColor} style:font-family={event.style.font}
-		>{event.title}</text
+	<text
+		x={labelX}
+		y={y + 4}
+		text-anchor={flip ? 'end' : 'start'}
+		fill={event.style.textColor}
+		style:font-family={event.style.font}>{event.title}</text
 	>
 </g>
 

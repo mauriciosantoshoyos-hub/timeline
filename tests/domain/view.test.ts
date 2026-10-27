@@ -133,6 +133,27 @@ describe('ticks', () => {
 		]);
 	});
 
+	it('puts century ticks on round BC and AD years', () => {
+		const result = ticks({
+			startDay: civilToDays(-752, 1, 1),
+			endDay: civilToDays(476, 1, 1),
+			width: 1200
+		});
+		expect(result.map((t) => t.label)).toEqual([
+			'700 BC',
+			'600 BC',
+			'500 BC',
+			'400 BC',
+			'300 BC',
+			'200 BC',
+			'100 BC',
+			'100 AD',
+			'200 AD',
+			'300 AD',
+			'400 AD'
+		]);
+	});
+
 	it('labels decade, century, and millennium ticks with the year', () => {
 		expect(tickLabel(civilToDays(-999, 1, 1), { unit: 'millennium', count: 1 })).toBe('1000 BC');
 	});
@@ -211,6 +232,31 @@ describe('row layout', () => {
 			['a', 0],
 			['b', 1]
 		]);
+	});
+
+	it('draws labels near the right edge on the left of the marker and stacks by that extent', () => {
+		const placed = layoutEvents(
+			[
+				makeEvent({ id: 'a', title: 'Long title', date: year(95) }),
+				makeEvent({ id: 'b', title: 'B', date: year(90) })
+			],
+			v,
+			measure
+		);
+		const a = placed.find((p) => p.event.id === 'a')!;
+		expect(a.labelLeft).toBe(true);
+		expect(a.right).toBeCloseTo(a.x + MARKER_SIZE / 2);
+		expect(Object.fromEntries(placed.map((p) => [p.event.id, p.row]))).toEqual({ a: 0, b: 1 });
+	});
+
+	it('keeps the label on the right when there is no room on the left either', () => {
+		const narrow = { ...v, width: 20 };
+		const [p] = layoutEvents(
+			[makeEvent({ title: 'Very long title', date: year(1) })],
+			narrow,
+			measure
+		);
+		expect(p.labelLeft).toBe(false);
 	});
 
 	it('lays out an empty timeline', () => {
