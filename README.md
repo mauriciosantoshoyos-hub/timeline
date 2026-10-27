@@ -15,7 +15,7 @@ The stack was chosen to fit `AGENTS.md`: simple, readable, functional-friendly, 
 |---|---|---|
 | Language | **TypeScript** (strict) | Precise types for dates, events, and adapters. |
 | Framework | **SvelteKit** (`adapter-node`) | One project holds the UI and a small server that talks to the DB. Little boilerplate, so components stay small. |
-| Timeline rendering | **SVG** + **d3-scale** / **d3-zoom** | At hundreds of events, SVG is fast enough and much simpler than Canvas. Events are real elements, so they're easy to click, drag, style, and test. d3 handles only the zoom and scale math. |
+| Timeline rendering | **SVG** + custom viewport/tick math | At hundreds of events, SVG is fast enough and much simpler than Canvas. Events are real elements, so they're easy to click, drag, style, and test. Zoom, pan, and ticks are small pure functions in `domain/` (d3's time scales use JS `Date`, which can't represent years before 0 reliably). |
 | Dates | **Custom `domain/dates` module** | Date libraries break before year 0. We store `{ year, month?, day?, precision }` and convert to a day number with a small pure function. |
 | Database | **SQLite** via `@libsql/client` | A local file (`file:`). libSQL leaves the door open to a remote server later without changing the schema. |
 | DB access | **Drizzle ORM** | Typed queries, migrations, and no magic. Sits behind the `TimelineStore` adapter. |
@@ -49,9 +49,44 @@ The stack was chosen to fit `AGENTS.md`: simple, readable, functional-friendly, 
 ```bash
 pnpm install
 cp .env.example .env
-pnpm db:migrate
 pnpm dev             # http://localhost:5173
 ```
+
+Database migrations (in `drizzle/`) run automatically when the server starts. Run the server from the project root, because it finds the `drizzle/` folder relative to the current directory.
+
+For a production build:
+```bash
+pnpm build
+pnpm start           # http://localhost:3000 (set PORT to change it)
+```
+
+### Running in a Guix shell
+
+The repo includes a [`manifest.scm`](./manifest.scm) with Node.js and the few system libraries the app needs. Guix doesn't package pnpm, so install it inside the shell with npm.
+
+```bash
+# From the project root:
+guix shell --container --network --emulate-fhs -m manifest.scm
+
+# Inside the shell. Installs pnpm into the project, not your home directory:
+npm install --prefix .tools pnpm@10
+export PATH="$PWD/.tools/node_modules/.bin:$PATH"
+
+pnpm install
+cp .env.example .env
+pnpm dev --host      # http://localhost:5173
+```
+
+Why these flags:
+- `--container` isolates the shell from your system, so it uses only what's in `manifest.scm`. The project folder is shared with the container, so `node_modules/` and `data/` stay on disk between sessions.
+- `--network` lets pnpm download packages and lets your browser reach the dev server.
+- `--emulate-fhs` adds `/lib` and `/lib64` to the container. npm packages such as libSQL, esbuild, and rollup ship prebuilt native binaries that expect those paths, and they fail to load without them.
+
+Tips:
+- Run `pnpm install` inside the Guix shell, not outside it, so the native binaries match the shell's environment.
+- Vite needs Node.js 20.19 or later. Check what your Guix channel provides with `guix show node`.
+- Without a container, `guix shell -m manifest.scm` also works on most systems. If libSQL then fails with a missing `libstdc++.so.6` or `libgcc_s.so.1`, run `export LD_LIBRARY_PATH="$GUIX_ENVIRONMENT/lib"`.
+- Playwright (`pnpm test:e2e`) downloads its own Chromium, which doesn't run under Guix. Run end-to-end tests outside Guix, or add `ungoogled-chromium` to the manifest and point Playwright at it with `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`.
 
 ### Configuration (`.env`)
 ```bash
@@ -76,7 +111,6 @@ BACKUP_KEEP=20
 | `pnpm test:e2e` | Playwright end-to-end tests |
 | `pnpm lint` | ESLint and a Prettier check |
 | `pnpm check` | Type-check |
-| `pnpm db:migrate` | Apply database migrations |
 
 ---
 

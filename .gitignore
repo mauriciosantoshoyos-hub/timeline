@@ -118,3 +118,5 @@ flycheck_*.el
 # ---------------------------------------------
 .DS_Store
 Thumbs.db
+# pnpm installed inside a Guix shell
+.tools/
