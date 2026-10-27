@@ -7,10 +7,11 @@
 	type Props = {
 		initial: TimelineInput;
 		submitLabel: string;
+		heading?: string;
 		onsubmit: (input: TimelineInput) => void;
 		oncancel?: () => void;
 	};
-	let { initial, submitLabel, onsubmit, oncancel }: Props = $props();
+	let { initial, submitLabel, heading, onsubmit, oncancel }: Props = $props();
 
 	// The form edits a copy; later changes to `initial` are deliberately ignored.
 	const copy = untrack(() => ({ ...initial }));
@@ -25,37 +26,55 @@
 </script>
 
 <form class="timeline-form" onsubmit={submit}>
-	<label>Name <input name="name" required bind:value={name} /></label>
+	{#if heading}<h3>{heading}</h3>{/if}
+	<label class="field">
+		<span>Name</span>
+		<!-- svelte-ignore a11y_autofocus -->
+		<input name="name" required placeholder="e.g. The Roman Republic" autofocus bind:value={name} />
+	</label>
 	<div class="field">
-		<span>Start</span><DateInput label="Start" value={start} onchange={(d) => (start = d)} />
+		<span>Starts</span><DateInput label="Start" value={start} onchange={(d) => (start = d)} />
 	</div>
 	<div class="field">
-		<span>End</span><DateInput label="End" value={end} onchange={(d) => (end = d)} />
+		<span>Ends</span><DateInput label="End" value={end} onchange={(d) => (end = d)} />
 	</div>
 	<div class="actions">
-		{#if oncancel}<button type="button" onclick={oncancel}>Cancel</button>{/if}
-		<button type="submit">{submitLabel}</button>
+		{#if oncancel}<button type="button" class="ghost" onclick={oncancel}>Cancel</button>{/if}
+		<button type="submit" class="primary">{submitLabel}</button>
 	</div>
 </form>
 
 <style>
 	.timeline-form {
 		display: grid;
-		gap: 6px;
-		padding: 8px;
-		border: 1px solid #e5e7eb;
-		border-radius: 6px;
-		background: #f9fafb;
+		gap: 0.7rem;
+		padding: 0.85rem;
+		border: 1px solid var(--line);
+		border-radius: var(--radius-lg);
+		background: var(--surface-2);
+		box-shadow: inset 0 1px 0 light-dark(rgb(255 255 255 / 0.6), rgb(255 255 255 / 0.03));
 	}
-	label,
+	h3 {
+		font-family: var(--font-display);
+		font-size: 1rem;
+		font-weight: 600;
+	}
 	.field {
 		display: grid;
-		gap: 2px;
-		font-size: 0.85rem;
+		gap: 0.3rem;
+	}
+	.field > span {
+		font-size: 0.75rem;
+		font-weight: 600;
+		color: var(--ink-2);
+	}
+	.timeline-form :global(input[name='name']) {
+		width: 100%;
 	}
 	.actions {
 		display: flex;
 		justify-content: flex-end;
-		gap: 6px;
+		gap: 0.4rem;
+		margin-top: 0.15rem;
 	}
 </style>

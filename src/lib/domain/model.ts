@@ -63,7 +63,7 @@ export type DayRange = { readonly startDay: number; readonly endDay: number };
 export const DEFAULT_STYLE: EventStyle = {
 	font: 'sans-serif',
 	textColor: '#1f2937',
-	fillColor: '#3b82f6',
+	fillColor: '#b0492a',
 	shape: 'circle'
 };
 

@@ -12,6 +12,8 @@ export type PlacedEvent = {
 	readonly barWidth: number;
 	/** True when the label is drawn left of the marker because it would run off the right edge. */
 	readonly labelLeft: boolean;
+	/** True when a duration bar is wide enough to hold its label; otherwise the label follows the bar. */
+	readonly labelInside: boolean;
 	/** Horizontal extent the event occupies, including its marker and label. */
 	readonly left: number;
 	readonly right: number;
@@ -20,6 +22,8 @@ export type PlacedEvent = {
 export const MARKER_SIZE = 12;
 export const LABEL_GAP = 4;
 export const ROW_GAP_PX = 8;
+/** Horizontal padding around a label drawn inside a duration bar. */
+export const BAR_LABEL_PADDING = 7;
 
 const placeEvent = (
 	event: TimelineEvent,
@@ -28,20 +32,19 @@ const placeEvent = (
 ): Omit<PlacedEvent, 'row'> => {
 	const span = eventSpan(event);
 	const x = dayToX(v, span.startDay);
-	const barWidth = hasDuration(event) ? Math.max(dayToX(v, span.endDay) - x, MARKER_SIZE) : 0;
-	const labelWidth = LABEL_GAP + measure(event.title, event.style.font);
 	const half = MARKER_SIZE / 2;
-	const labelLeft = barWidth === 0 && x + half + labelWidth > v.width && x - half - labelWidth >= 0;
-	if (labelLeft)
-		return { event, x, barWidth, labelLeft, left: x - half - labelWidth, right: x + half };
-	return {
-		event,
-		x,
-		barWidth,
-		labelLeft,
-		left: x - half,
-		right: Math.max(x + half + labelWidth, x + barWidth)
-	};
+	const textWidth = measure(event.title, event.style.font);
+	if (hasDuration(event)) {
+		const barWidth = Math.max(dayToX(v, span.endDay) - x, MARKER_SIZE);
+		const labelInside = textWidth + 2 * BAR_LABEL_PADDING <= barWidth;
+		const right = labelInside ? x + barWidth : x + barWidth + LABEL_GAP + textWidth;
+		return { event, x, barWidth, labelLeft: false, labelInside, left: x, right };
+	}
+	const labelWidth = LABEL_GAP + textWidth;
+	const labelLeft = x + half + labelWidth > v.width && x - half - labelWidth >= 0;
+	const base = { event, x, barWidth: 0, labelLeft, labelInside: false };
+	if (labelLeft) return { ...base, left: x - half - labelWidth, right: x + half };
+	return { ...base, left: x - half, right: x + half + labelWidth };
 };
 
 /** First row whose last occupant ends before `left`. */

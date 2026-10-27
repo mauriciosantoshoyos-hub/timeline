@@ -60,6 +60,13 @@ pnpm build
 pnpm start           # http://localhost:3000 (see "Network access" below)
 ```
 
+### Display settings
+Use the two buttons at the top right:
+- **Moon/sun:** switches between light and dark mode.
+- **Display settings** (the **T** button): choose **System**, **Light** or **Dark**, and set the text size from 85% to 150%. Keyboard shortcuts: <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>+</kbd> / <kbd>−</kbd> / <kbd>0</kbd>.
+
+Text size scales the whole interface, including the timeline drawing. Both settings are saved in the browser (`localStorage`), so each browser keeps its own. Press <kbd>/</kbd> to jump to search.
+
 ### Network access: localhost or 0.0.0.0
 The app has no login. By default it listens only on `127.0.0.1`, so only your own machine can reach it.
 

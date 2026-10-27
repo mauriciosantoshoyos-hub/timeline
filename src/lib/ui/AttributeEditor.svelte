@@ -8,6 +8,7 @@
 		type AttributeType,
 		type TimelineEvent
 	} from '../domain/model';
+	import Icon from './Icon.svelte';
 
 	type Props = {
 		attributes: readonly Attribute[];
@@ -68,159 +69,208 @@
 	const textValue = (e: Event): string => (e.currentTarget as HTMLInputElement).value;
 </script>
 
-<ol class="attributes">
-	{#each draft as attr, index (attr.id)}
-		<li class="attribute" data-testid="attribute">
-			<div class="row">
-				<select
-					aria-label="Attribute type"
-					value={attr.type}
-					onchange={(e) =>
-						changeType(index, (e.currentTarget as HTMLSelectElement).value as AttributeType)}
-				>
-					{#each ATTRIBUTE_TYPES as type (type)}
-						<option value={type}>{TYPE_LABELS[type]}</option>
-					{/each}
-				</select>
-				<input
-					aria-label="Attribute label"
-					placeholder="Label"
-					value={attr.label}
-					onchange={(e) => update(index, { label: textValue(e) })}
-				/>
-				<button
-					type="button"
-					title="Move up"
-					aria-label="Move attribute up"
-					disabled={index === 0}
-					onclick={() => move(index, -1)}>↑</button
-				>
-				<button
-					type="button"
-					title="Move down"
-					aria-label="Move attribute down"
-					disabled={index === draft.length - 1}
-					onclick={() => move(index, 1)}>↓</button
-				>
-				<button
-					type="button"
-					title="Remove"
-					aria-label="Remove attribute"
-					onclick={() => remove(index)}>✕</button
-				>
-			</div>
-			{#if attr.type === 'text'}
-				<textarea
-					aria-label="Attribute value"
-					rows="2"
-					value={attr.value}
-					onchange={(e) => update(index, { value: textValue(e) })}></textarea>
-			{:else if attr.type === 'url'}
-				<input
-					aria-label="Attribute value"
-					type="url"
-					placeholder="https://…"
-					value={attr.value}
-					onchange={(e) => update(index, { value: textValue(e) })}
-				/>
-				{#if isSafeUrl(attr.value)}<a href={attr.value} target="_blank" rel="noopener noreferrer"
-						>Open link</a
-					>{/if}
-			{:else if attr.type === 'image'}
-				<input
-					aria-label="Image URL"
-					type="url"
-					placeholder="Image URL, or upload below"
-					value={isUploadRef(attr.value) ? '' : attr.value}
-					onchange={(e) => update(index, { value: textValue(e) })}
-				/>
-				<input
-					aria-label="Upload image"
-					type="file"
-					accept="image/*"
-					onchange={(e) => onFile(index, e)}
-				/>
-				{#if attr.value && isSafeUrl(attr.value)}<img
-						src={href(attr.value)}
-						alt={attr.label}
-					/>{/if}
-			{:else if attr.type === 'document'}
-				<input aria-label="Upload document" type="file" onchange={(e) => onFile(index, e)} />
-				{#if isUploadRef(attr.value)}<a href={href(attr.value)} target="_blank" rel="noopener"
-						>Open document</a
-					>{/if}
-			{:else}
-				<select
-					aria-label="Linked event"
-					value={attr.value}
-					onchange={(e) => update(index, { value: (e.currentTarget as HTMLSelectElement).value })}
-				>
-					<option value="" disabled>Choose an event…</option>
-					{#each otherEvents as other (other.id)}
-						<option value={other.id}>{other.title}</option>
-					{/each}
-				</select>
-				{#if eventTitle(attr.value)}
-					<button type="button" class="link" onclick={() => onopen(attr.value)}
-						>Open “{eventTitle(attr.value)}”</button
+{#if draft.length}
+	<ol class="attributes">
+		{#each draft as attr, index (attr.id)}
+			<li class="attribute" data-testid="attribute">
+				<div class="row">
+					<select
+						class="type"
+						aria-label="Attribute type"
+						value={attr.type}
+						onchange={(e) =>
+							changeType(index, (e.currentTarget as HTMLSelectElement).value as AttributeType)}
 					>
+						{#each ATTRIBUTE_TYPES as type (type)}
+							<option value={type}>{TYPE_LABELS[type]}</option>
+						{/each}
+					</select>
+					<input
+						class="label-input"
+						aria-label="Attribute label"
+						placeholder="Label"
+						value={attr.label}
+						onchange={(e) => update(index, { label: textValue(e) })}
+					/>
+					<div class="row-actions">
+						<button
+							type="button"
+							class="ghost icon sm"
+							title="Move up"
+							aria-label="Move attribute up"
+							disabled={index === 0}
+							onclick={() => move(index, -1)}><Icon name="arrowUp" size="0.9em" /></button
+						>
+						<button
+							type="button"
+							class="ghost icon sm"
+							title="Move down"
+							aria-label="Move attribute down"
+							disabled={index === draft.length - 1}
+							onclick={() => move(index, 1)}><Icon name="arrowDown" size="0.9em" /></button
+						>
+						<button
+							type="button"
+							class="ghost icon sm danger"
+							title="Remove"
+							aria-label="Remove attribute"
+							onclick={() => remove(index)}><Icon name="trash" size="0.9em" /></button
+						>
+					</div>
+				</div>
+				{#if attr.type === 'text'}
+					<textarea
+						aria-label="Attribute value"
+						rows="2"
+						placeholder="Value"
+						value={attr.value}
+						onchange={(e) => update(index, { value: textValue(e) })}></textarea>
+				{:else if attr.type === 'url'}
+					<input
+						aria-label="Attribute value"
+						type="url"
+						placeholder="https://…"
+						value={attr.value}
+						onchange={(e) => update(index, { value: textValue(e) })}
+					/>
+					{#if isSafeUrl(attr.value)}<a
+							class="open"
+							href={attr.value}
+							target="_blank"
+							rel="noopener noreferrer"><Icon name="external" size="0.9em" /> Open link</a
+						>{/if}
+				{:else if attr.type === 'image'}
+					{#if attr.value && isSafeUrl(attr.value)}<img
+							src={href(attr.value)}
+							alt={attr.label}
+						/>{/if}
+					<input
+						aria-label="Image URL"
+						type="url"
+						placeholder="Image URL, or upload below"
+						value={isUploadRef(attr.value) ? '' : attr.value}
+						onchange={(e) => update(index, { value: textValue(e) })}
+					/>
+					<input
+						aria-label="Upload image"
+						type="file"
+						accept="image/*"
+						onchange={(e) => onFile(index, e)}
+					/>
+				{:else if attr.type === 'document'}
+					<input aria-label="Upload document" type="file" onchange={(e) => onFile(index, e)} />
+					{#if isUploadRef(attr.value)}<a
+							class="open"
+							href={href(attr.value)}
+							target="_blank"
+							rel="noopener"><Icon name="file" size="0.9em" /> Open document</a
+						>{/if}
+				{:else}
+					<select
+						aria-label="Linked event"
+						value={attr.value}
+						onchange={(e) => update(index, { value: (e.currentTarget as HTMLSelectElement).value })}
+					>
+						<option value="" disabled>Choose an event…</option>
+						{#each otherEvents as other (other.id)}
+							<option value={other.id}>{other.title}</option>
+						{/each}
+					</select>
+					{#if eventTitle(attr.value)}
+						<button type="button" class="link open" onclick={() => onopen(attr.value)}>
+							<Icon name="link" size="0.9em" /> Open “{eventTitle(attr.value)}”
+						</button>
+					{/if}
 				{/if}
-			{/if}
-		</li>
-	{/each}
-</ol>
-<button type="button" onclick={add}>+ Add attribute</button>
+			</li>
+		{/each}
+	</ol>
+{:else}
+	<p class="empty">Add notes, links, images, documents, or links to other events.</p>
+{/if}
+<button type="button" class="add" onclick={add}
+	><Icon name="plus" strokeWidth={2.2} /> Add attribute</button
+>
 
 <style>
 	.attributes {
-		grid-template-columns: minmax(0, 1fr);
 		list-style: none;
 		padding: 0;
-		margin: 0 0 8px;
+		margin: 0;
 		display: grid;
-		gap: 8px;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0.5rem;
 	}
 	.attribute {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
-		gap: 4px;
-		padding: 8px;
-		border: 1px solid #e5e7eb;
-		border-radius: 6px;
+		gap: 0.45rem;
+		padding: 0.6rem;
+		border: 1px solid var(--line);
+		border-radius: var(--radius);
+		background: var(--surface-2);
 	}
 	.row {
 		display: flex;
-		gap: 4px;
+		align-items: center;
+		gap: 0.35rem;
 	}
-	.row input {
-		flex: 1;
-		min-width: 0;
+	.type {
+		flex: 0 0 7.2rem;
+		width: 7.2rem;
+		font-size: 0.8125rem;
+		font-weight: 600;
+		color: var(--ink-2);
 	}
-	.row select {
-		flex: 0 0 7.5em;
-		min-width: 0;
+	.label-input {
+		flex: 1 1 auto;
+		width: 0;
 	}
-	.row button {
-		flex: 0 0 auto;
-		padding: 0 6px;
+	.row-actions {
+		display: flex;
+		flex: none;
 	}
 	.attribute :global(textarea),
-	.attribute :global(input),
-	.attribute :global(select) {
-		max-width: 100%;
-		box-sizing: border-box;
+	.attribute :global(input:not([type='file'])),
+	.attribute > :global(select) {
+		width: 100%;
 	}
 	img {
+		display: block;
 		max-width: 100%;
-		max-height: 160px;
+		max-height: 12rem;
 		object-fit: contain;
+		border-radius: var(--radius-sm);
+		background: var(--surface);
+		border: 1px solid var(--line);
 	}
-	.link {
-		background: none;
-		border: 0;
-		color: #1d4ed8;
-		text-align: left;
-		padding: 0;
-		cursor: pointer;
+	.open {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.35rem;
+		justify-self: start;
+		font-size: 0.8125rem;
+		font-weight: 600;
+		text-decoration: none;
+	}
+	.open:hover {
+		text-decoration: underline;
+	}
+	.empty {
+		margin: 0;
+		font-size: 0.8125rem;
+		color: var(--muted);
+	}
+	.add {
+		justify-self: start;
+		background: transparent;
+		border-style: dashed;
+		box-shadow: none;
+		color: var(--ink-2);
+	}
+	.add:hover:not(:disabled) {
+		color: var(--accent);
+		border-color: var(--accent-line);
+		background: var(--accent-soft);
 	}
 </style>

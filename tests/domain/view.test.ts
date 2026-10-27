@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { civilToDays } from '../../src/lib/domain/dates';
-import { layoutEvents, MARKER_SIZE, rowCount } from '../../src/lib/domain/layout';
+import { LABEL_GAP, layoutEvents, MARKER_SIZE, rowCount } from '../../src/lib/domain/layout';
 import {
 	approxStepDays,
 	chooseStep,
@@ -257,6 +257,33 @@ describe('row layout', () => {
 			measure
 		);
 		expect(p.labelLeft).toBe(false);
+	});
+
+	it('draws a label inside a bar wide enough for it', () => {
+		const [p] = layoutEvents(
+			[makeEvent({ title: 'Era', date: year(10), duration: { amount: 30, unit: 'years' } })],
+			v,
+			measure
+		);
+		expect(p.labelInside).toBe(true);
+		expect(p.left).toBeCloseTo(p.x);
+		expect(p.right).toBeCloseTo(p.x + p.barWidth);
+	});
+
+	it('puts a label after a bar too short for it and reserves that space', () => {
+		const title = 'A rather long title';
+		const placed = layoutEvents(
+			[
+				makeEvent({ id: 'a', title, date: year(10), duration: { amount: 1, unit: 'years' } }),
+				makeEvent({ id: 'b', title: 'B', date: year(14) })
+			],
+			v,
+			measure
+		);
+		const a = placed.find((p) => p.event.id === 'a')!;
+		expect(a.labelInside).toBe(false);
+		expect(a.right).toBeCloseTo(a.x + a.barWidth + LABEL_GAP + measure(title));
+		expect(Object.fromEntries(placed.map((p) => [p.event.id, p.row]))).toEqual({ a: 0, b: 1 });
 	});
 
 	it('lays out an empty timeline', () => {

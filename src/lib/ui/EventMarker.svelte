@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { PlacedEvent } from '../domain/layout';
-	import { MARKER_SIZE } from '../domain/layout';
+	import { BAR_LABEL_PADDING, LABEL_GAP, MARKER_SIZE } from '../domain/layout';
+	import { cssFont, labelColor } from './fonts';
 
 	type Props = {
 		placed: PlacedEvent;
@@ -9,6 +10,7 @@
 		selected: boolean;
 		highlighted: boolean;
 		dimmed: boolean;
+		dragging?: boolean;
 		onpointerdown: (e: PointerEvent) => void;
 		onkeydown: (e: KeyboardEvent) => void;
 		onhover: (hovering: boolean, e: PointerEvent | FocusEvent) => void;
@@ -20,6 +22,7 @@
 		selected,
 		highlighted,
 		dimmed,
+		dragging = false,
 		onpointerdown,
 		onkeydown,
 		onhover
@@ -29,7 +32,21 @@
 	const half = MARKER_SIZE / 2;
 	const isBar = $derived(placed.barWidth > 0);
 	const flip = $derived(placed.labelLeft);
-	const labelX = $derived(isBar ? placed.x + 6 : flip ? placed.x - half - 4 : placed.x + half + 4);
+	const labelX = $derived(
+		isBar
+			? placed.labelInside
+				? placed.x + BAR_LABEL_PADDING
+				: placed.x + placed.barWidth + LABEL_GAP + 1
+			: flip
+				? placed.x - half - 5
+				: placed.x + half + 5
+	);
+	const fill = $derived(event.style.fillColor);
+	const ink = $derived(labelColor(event.style.textColor));
+	const font = $derived(cssFont(event.style.font));
+	const diamond = $derived(
+		`${placed.x},${y - half - 1.5} ${placed.x + half + 1.5},${y} ${placed.x},${y + half + 1.5} ${placed.x - half - 1.5},${y}`
+	);
 </script>
 
 <g
@@ -37,10 +54,13 @@
 	class:selected
 	class:highlighted
 	class:dimmed
+	class:dragging
 	role="button"
 	tabindex="0"
 	aria-label={event.title}
+	aria-pressed={selected}
 	data-event-id={event.id}
+	style:--fill={fill}
 	{onpointerdown}
 	{onkeydown}
 	onpointerenter={(e) => onhover(true, e)}
@@ -48,48 +68,64 @@
 	onfocus={(e) => onhover(true, e)}
 	onblur={(e) => onhover(false, e)}
 >
-	<line class="stem" x1={placed.x} x2={placed.x} y1={axisY} y2={y} />
-	{#if isBar}
-		<rect
-			x={placed.x}
-			y={y - half}
-			width={placed.barWidth}
-			height={MARKER_SIZE}
-			rx="3"
-			fill={event.style.fillColor}
-		/>
-	{:else if event.style.shape === 'circle'}
-		<circle cx={placed.x} cy={y} r={half} fill={event.style.fillColor} />
-	{:else if event.style.shape === 'square'}
-		<rect
-			x={placed.x - half}
-			y={y - half}
-			width={MARKER_SIZE}
-			height={MARKER_SIZE}
-			fill={event.style.fillColor}
-		/>
-	{:else if event.style.shape === 'diamond'}
-		<polygon
-			points="{placed.x},{y - half - 1} {placed.x + half + 1},{y} {placed.x},{y +
-				half +
-				1} {placed.x - half - 1},{y}"
-			fill={event.style.fillColor}
-		/>
-	{:else}
-		<rect
-			x={placed.x - 2}
-			y={y - half - 2}
-			width="4"
-			height={MARKER_SIZE + 4}
-			fill={event.style.fillColor}
-		/>
+	<line class="stem" x1={placed.x} x2={placed.x} y1={axisY} y2={y - half} />
+	<circle class="axis-dot" cx={placed.x} cy={axisY} r="2.5" />
+	{#if selected || highlighted}
+		{#if isBar}
+			<rect
+				class="halo"
+				x={placed.x - 4}
+				y={y - half - 4}
+				width={placed.barWidth + 8}
+				height={MARKER_SIZE + 8}
+				rx={half + 4}
+			/>
+		{:else}
+			<circle class="halo" cx={placed.x} cy={y} r={half + 5} />
+		{/if}
 	{/if}
+	<g class="mark">
+		{#if isBar}
+			<rect
+				class="bar"
+				x={placed.x}
+				y={y - half}
+				width={placed.barWidth}
+				height={MARKER_SIZE}
+				rx={half}
+			/>
+			<rect class="bar-cap" x={placed.x} y={y - half} width="3" height={MARKER_SIZE} rx="1.5" />
+		{:else if event.style.shape === 'circle'}
+			<circle class="shape" cx={placed.x} cy={y} r={half} />
+		{:else if event.style.shape === 'square'}
+			<rect
+				class="shape"
+				x={placed.x - half}
+				y={y - half}
+				width={MARKER_SIZE}
+				height={MARKER_SIZE}
+				rx="2.5"
+			/>
+		{:else if event.style.shape === 'diamond'}
+			<polygon class="shape" points={diamond} />
+		{:else}
+			<rect
+				class="shape"
+				x={placed.x - 2}
+				y={y - half - 3}
+				width="4"
+				height={MARKER_SIZE + 6}
+				rx="2"
+			/>
+		{/if}
+	</g>
 	<text
 		x={labelX}
-		y={y + 4}
+		y={y + 4.3}
 		text-anchor={flip ? 'end' : 'start'}
-		fill={event.style.textColor}
-		style:font-family={event.style.font}>{event.title}</text
+		class:on-bar={isBar && placed.labelInside}
+		style:fill={ink}
+		style:font-family={font}>{event.title}</text
 	>
 </g>
 
@@ -97,38 +133,94 @@
 	.event {
 		cursor: grab;
 		outline: none;
+		transition: opacity 150ms var(--ease);
 	}
-	.event:active {
+	.event.dragging {
 		cursor: grabbing;
 	}
 	.stem {
-		stroke: #cbd5e1;
-		stroke-dasharray: 2 3;
+		stroke: var(--line-strong);
+		stroke-width: 1;
+		stroke-dasharray: 1.5 3;
+		transition: stroke 120ms var(--ease);
+	}
+	.axis-dot {
+		fill: var(--line-strong);
+	}
+	.event:hover .stem,
+	.selected .stem,
+	.event:focus-visible .stem {
+		stroke: var(--fill);
+		stroke-dasharray: none;
+	}
+	.event:hover .axis-dot,
+	.selected .axis-dot,
+	.event:focus-visible .axis-dot {
+		fill: var(--fill);
+	}
+	.shape {
+		fill: var(--fill);
+		stroke: var(--canvas);
+		stroke-width: 2;
+		paint-order: stroke;
+		transition: transform 120ms var(--ease);
+	}
+	.bar {
+		fill: color-mix(in srgb, var(--fill) 22%, var(--canvas));
+		stroke: color-mix(in srgb, var(--fill) 70%, var(--canvas));
+		stroke-width: 1;
+	}
+	.bar-cap {
+		fill: var(--fill);
+	}
+	.halo {
+		fill: none;
+		stroke: var(--fill);
+		stroke-width: 2;
+		opacity: 0.55;
+	}
+	.highlighted .halo {
+		stroke: var(--highlight);
+		stroke-width: 3;
+		opacity: 0.9;
+	}
+	.selected .halo {
+		stroke: var(--fill);
+		opacity: 0.75;
+	}
+	.event:hover .shape,
+	.event:focus-visible .shape {
+		filter: brightness(1.08);
+	}
+	.event:focus-visible .mark {
+		outline: none;
+	}
+	.event:focus-visible .halo,
+	.event:focus-visible .shape {
+		stroke: var(--focus);
 	}
 	text {
-		font-size: 12px;
+		font-size: 12.5px;
+		font-weight: 550;
 		user-select: none;
 		pointer-events: none;
+		paint-order: stroke;
+		stroke: var(--canvas);
+		stroke-width: 3.5px;
+		stroke-linejoin: round;
 	}
-	.selected rect,
-	.selected circle,
-	.selected polygon,
-	.event:focus-visible rect,
-	.event:focus-visible circle,
-	.event:focus-visible polygon {
-		stroke: #111827;
-		stroke-width: 2;
+	text.on-bar {
+		stroke: none;
 	}
+	.selected text,
 	.highlighted text {
 		font-weight: 700;
 	}
-	.highlighted rect,
-	.highlighted circle,
-	.highlighted polygon {
-		stroke: #f59e0b;
-		stroke-width: 3;
-	}
 	.dimmed {
-		opacity: 0.3;
+		opacity: 0.22;
+	}
+	.dragging .mark,
+	.dragging text {
+		opacity: 0.9;
 	}
 </style>

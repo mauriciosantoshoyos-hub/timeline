@@ -35,7 +35,9 @@
 <fieldset class="date-input" aria-label={label}>
 	<legend class="sr-only">{label}</legend>
 	<select
+		class="precision"
 		aria-label="{label} precision"
+		title="Precision"
 		value={value.precision}
 		onchange={(e) => emit({ precision: (e.currentTarget as HTMLSelectElement).value as Precision })}
 	>
@@ -43,59 +45,99 @@
 		<option value="month">Month</option>
 		<option value="day">Day</option>
 	</select>
-	{#if value.precision === 'day'}
+	<div class="parts">
+		{#if value.precision === 'day'}
+			<input
+				class="day"
+				type="number"
+				min="1"
+				max="31"
+				aria-label="{label} day"
+				value={value.day ?? 1}
+				onchange={(e) => emit({ day: numberFrom(e) })}
+			/>
+		{/if}
+		{#if value.precision !== 'year'}
+			<select
+				class="month"
+				aria-label="{label} month"
+				value={value.month ?? 1}
+				onchange={(e) => emit({ month: Number((e.currentTarget as HTMLSelectElement).value) })}
+			>
+				{#each months as m (m)}
+					<option value={m}>{monthName(m).slice(0, 3)}</option>
+				{/each}
+			</select>
+		{/if}
 		<input
-			class="day"
+			class="year"
 			type="number"
 			min="1"
-			max="31"
-			aria-label="{label} day"
-			value={value.day ?? 1}
-			onchange={(e) => emit({ day: numberFrom(e) })}
+			aria-label="{label} year"
+			value={display.displayYear}
+			onchange={(e) => emit({ displayYear: numberFrom(e) })}
 		/>
-	{/if}
-	{#if value.precision !== 'year'}
 		<select
-			aria-label="{label} month"
-			value={value.month ?? 1}
-			onchange={(e) => emit({ month: Number((e.currentTarget as HTMLSelectElement).value) })}
+			class="era"
+			aria-label="{label} era"
+			value={display.era}
+			onchange={(e) => emit({ era: (e.currentTarget as HTMLSelectElement).value as 'BC' | 'AD' })}
 		>
-			{#each months as m (m)}
-				<option value={m}>{monthName(m)}</option>
-			{/each}
+			<option value="BC">BC</option>
+			<option value="AD">AD</option>
 		</select>
-	{/if}
-	<input
-		class="year"
-		type="number"
-		min="1"
-		aria-label="{label} year"
-		value={display.displayYear}
-		onchange={(e) => emit({ displayYear: numberFrom(e) })}
-	/>
-	<select
-		aria-label="{label} era"
-		value={display.era}
-		onchange={(e) => emit({ era: (e.currentTarget as HTMLSelectElement).value as 'BC' | 'AD' })}
-	>
-		<option value="BC">BC</option>
-		<option value="AD">AD</option>
-	</select>
+	</div>
 </fieldset>
 
 <style>
 	.date-input {
 		display: flex;
-		gap: 4px;
-		border: 0;
-		padding: 0;
-		margin: 0;
+		gap: 0.35rem;
 		flex-wrap: wrap;
+		min-width: 0;
+	}
+	.parts {
+		display: flex;
+		flex: 1 1 auto;
+		min-width: 0;
+	}
+	.parts > :global(*) {
+		border-radius: 0;
+		margin-left: -1px;
+	}
+	.parts > :global(*:first-child) {
+		border-radius: var(--radius) 0 0 var(--radius);
+		margin-left: 0;
+	}
+	.parts > :global(*:last-child) {
+		border-radius: 0 var(--radius) var(--radius) 0;
+	}
+	.parts > :global(*:focus) {
+		position: relative;
+		z-index: 1;
+	}
+	.precision {
+		flex: 0 0 auto;
+		width: 5.6rem;
+		color: var(--ink-2);
+		background-color: var(--surface-2);
 	}
 	.year {
-		width: 6em;
+		flex: 1 1 4.5rem;
+		width: 4.5rem;
+		min-width: 3.5rem;
 	}
 	.day {
-		width: 3.5em;
+		flex: 0 0 3.4rem;
+		width: 3.4rem;
+	}
+	.month {
+		flex: 0 0 4.7rem;
+		width: 4.7rem;
+	}
+	.era {
+		flex: 0 0 4.1rem;
+		width: 4.1rem;
+		font-weight: 600;
 	}
 </style>

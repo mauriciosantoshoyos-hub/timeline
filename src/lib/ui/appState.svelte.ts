@@ -53,6 +53,7 @@ export const createAppState = (api: Api) => {
 		tags: [] as string[],
 		viewport: null as Viewport | null,
 		leftOpen: true,
+		creatingTimeline: false,
 		error: null as string | null,
 		notice: null as string | null
 	});
