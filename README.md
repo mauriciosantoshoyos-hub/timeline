@@ -60,6 +60,11 @@ pnpm build
 pnpm start           # http://localhost:3000 (set PORT to change it)
 ```
 
+### Network access
+The app has no login, so both servers listen only on your own machine (`localhost`) by default. Other devices can't reach them.
+
+To open it from another device on your network, run `pnpm dev --host` or `HOST=0.0.0.0 pnpm start`. Anyone who can reach that address can read, change, and delete your timelines. Only do this on a network you trust. Never forward the port through your router.
+
 ### Running in a Guix shell
 
 The repo includes a [`manifest.scm`](./manifest.scm) with Node.js and the few system libraries the app needs. Guix doesn't package pnpm, so install it inside the shell with npm.
@@ -74,12 +79,12 @@ export PATH="$PWD/.tools/node_modules/.bin:$PATH"
 
 pnpm install
 cp .env.example .env
-pnpm dev --host      # http://localhost:5173
+pnpm dev             # http://localhost:5173
 ```
 
 Why these flags:
 - `--container` isolates the shell from your system, so it uses only what's in `manifest.scm`. The project folder is shared with the container, so `node_modules/` and `data/` stay on disk between sessions.
-- `--network` lets pnpm download packages and lets your browser reach the dev server.
+- `--network` shares your machine's network with the container. pnpm can download packages, and your browser can open the dev server at `localhost`.
 - `--emulate-fhs` adds `/lib` and `/lib64` to the container. npm packages such as libSQL, esbuild, and rollup ship prebuilt native binaries that expect those paths, and they fail to load without them.
 
 Tips:
