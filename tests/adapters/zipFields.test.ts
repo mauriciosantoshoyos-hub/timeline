@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { read16, read32, readSafe64, resolveZipFields, zipHeadersAgree } from '../../src/lib/adapters/export/zipFields';
+import {
+	read16,
+	read32,
+	readSafe64,
+	resolveZipFields,
+	zipHeadersAgree
+} from '../../src/lib/adapters/export/zipFields';
 
 const put16 = (bytes: Uint8Array, offset: number, value: number): void => {
 	new DataView(bytes.buffer).setUint16(offset, value, true);
@@ -56,7 +62,9 @@ describe('ZIP field decoding', () => {
 
 	it('stops decoding when a required ZIP64 value is absent', () => {
 		const bytes = extraWithZip64([1, 2, 3, 4, 5, 6, 7, 8]);
-		expect(resolveZipFields(bytes, { offset: 0, length: bytes.length }, [0xffffffff, 0xffffffff])).toBeNull();
+		expect(
+			resolveZipFields(bytes, { offset: 0, length: bytes.length }, [0xffffffff, 0xffffffff])
+		).toBeNull();
 	});
 });
 

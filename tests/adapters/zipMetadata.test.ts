@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { strToU8, zipSync } from 'fflate';
+import { strToU8, unzipSync, zipSync } from 'fflate';
 import { makeZipCodec } from '../../src/lib/adapters/export/zip';
 
 const put16 = (bytes: Uint8Array, offset: number, value: number): void => {
@@ -35,32 +35,41 @@ const withZip64EntrySizes = (archive: Uint8Array): Uint8Array => {
 
 	const localExtraAt = 30 + localNameLength;
 	const localEnd = localExtraAt + localExtraLength;
-	const local = concat(archive.subarray(0, localExtraAt), zip64Extra, archive.subarray(localExtraAt, localEnd));
+	const local = concat(
+		archive.subarray(0, localExtraAt),
+		zip64Extra,
+		archive.subarray(localExtraAt, localEnd)
+	);
 	put16(local, 28, localExtraLength + zip64Extra.length);
 	put32(local, 22, 0xffffffff);
 
+	const oldCentralEnd = oldCentral + 46 + centralNameLength + centralExtraLength;
 	const centralAt = oldCentral + zip64Extra.length;
-	const centralExtraAt = centralAt + 46 + centralNameLength;
-	const centralEnd = centralExtraAt + centralExtraLength;
 	const central = concat(
 		local,
 		archive.subarray(localEnd, oldCentral),
 		archive.subarray(oldCentral, oldCentral + 46 + centralNameLength),
 		zip64Extra,
-		archive.subarray(oldCentral + 46 + centralNameLength, centralEnd),
+		archive.subarray(oldCentral + 46 + centralNameLength, oldCentralEnd),
 		archive.subarray(end)
 	);
 	put16(central, centralAt + 30, centralExtraLength + zip64Extra.length);
 	put32(central, centralAt + 24, 0xffffffff);
 	const newEnd = central.length - 22;
-	put32(central, newEnd + 12, new DataView(archive.buffer).getUint32(end + 12, true) + zip64Extra.length);
-	console.log({ oldCentral, localNameLength, localExtraLength, centralNameLength, centralExtraLength, end, centralAt, newEnd, result: makeZipCodec(10).unpack(central) });
+	put32(
+		central,
+		newEnd + 12,
+		new DataView(archive.buffer).getUint32(end + 12, true) + zip64Extra.length
+	);
+	put32(central, newEnd + 16, centralAt);
 	return central;
 };
 
 it('decodes valid ZIP64 size extras in both local and central entry headers', () => {
 	const archive = zipSync({ 'timeline.json': strToU8('{}') });
-	expect(makeZipCodec(10).unpack(withZip64EntrySizes(archive))).toMatchObject({
+	const zip64Archive = withZip64EntrySizes(archive);
+	expect(unzipSync(zip64Archive)['timeline.json']).toEqual(strToU8('{}'));
+	expect(makeZipCodec(10).unpack(zip64Archive)).toMatchObject({
 		ok: true,
 		value: { json: '{}' }
 	});

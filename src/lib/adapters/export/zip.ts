@@ -13,9 +13,7 @@ const CENTRAL_DIRECTORY_FILE = 0x02014b50;
 const ZIP64_END_RECORD = 0x06064b50;
 const ZIP64_LOCATOR = 0x07064b50;
 
-const directoryInfo = (
-	bytes: Uint8Array
-): { offset: number; size: number; count: number } | null => {
+const directoryInfo = (bytes: Uint8Array): Set<string> | null => {
 	const firstOffset = Math.max(0, bytes.length - END_RECORD_BYTES - 0x10000);
 	for (let offset = bytes.length - END_RECORD_BYTES; offset >= firstOffset; offset -= 1) {
 		if (read32(bytes, offset) !== END_OF_CENTRAL_DIRECTORY) continue;
@@ -54,6 +52,8 @@ const directoryInfo = (
 			return null;
 		}
 		if (directoryOffset + size !== directoryEnd || directoryOffset > bytes.length) return null;
+		const names = new Set<string>();
+		const localOffsets = new Set<number>();
 		let cursor = directoryOffset;
 		for (let index = 0; index < count; index += 1) {
 			if (cursor + 46 > directoryEnd || read32(bytes, cursor) !== CENTRAL_DIRECTORY_FILE)
@@ -69,9 +69,17 @@ const directoryInfo = (
 			);
 			if (!centralFields) return null;
 			const localOffset = centralFields[2];
+			if (localOffsets.has(localOffset)) return null;
+			localOffsets.add(localOffset);
 			if (localOffset + 30 > directoryOffset || read32(bytes, localOffset) !== 0x04034b50)
 				return null;
 			if (!zipHeadersAgree(bytes, localOffset, cursor)) return null;
+			const name = strFromU8(
+				bytes.subarray(cursor + 46, cursor + 46 + nameLength),
+				!(read16(bytes, cursor + 8) & 2048)
+			);
+			if (names.has(name)) return null;
+			names.add(name);
 			const localNameLength = read16(bytes, localOffset + 26);
 			const localExtraLength = read16(bytes, localOffset + 28);
 			if (localNameLength !== nameLength) return null;
@@ -93,7 +101,7 @@ const directoryInfo = (
 			cursor += recordLength;
 		}
 		if (cursor !== directoryEnd) return null;
-		return { offset: directoryOffset, size, count };
+		return names;
 	}
 	return null;
 };
@@ -104,12 +112,15 @@ const unzip = (bytes: Uint8Array, maxBytes: number): UnzipResult => {
 	const directory = directoryInfo(bytes);
 	if (!directory) return null;
 	const chunks = new Map<string, Uint8Array[]>();
-	let discoveredFiles = 0;
+
 	let totalBytes = 0;
 	let tooLarge = false;
 	let invalid = false;
 	const stream = new Unzip((file) => {
-		discoveredFiles += 1;
+		if (!directory.delete(file.name)) {
+			invalid = true;
+			return;
+		}
 		if (file.originalSize !== undefined && totalBytes + file.originalSize > maxBytes) {
 			tooLarge = true;
 			return;
@@ -145,7 +156,7 @@ const unzip = (bytes: Uint8Array, maxBytes: number): UnzipResult => {
 	}
 	if (invalid) return null;
 	if (tooLarge) return { tooLarge: true };
-	if (discoveredFiles !== directory.count) return null;
+	if (directory.size !== 0) return null;
 	const entries: Record<string, Uint8Array> = {};
 	for (const [name, parts] of chunks) {
 		const size = parts.reduce((sum, part) => sum + part.length, 0);
