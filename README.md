@@ -95,7 +95,7 @@ AUTH_COOKIE_SECURE=true
 
 In a shell assignment or a shell-sourced deployment environment file, single-quote the hash so `$` is preserved. In Podman's `--env-file` (`/etc/timeline/app.env`), use the unquoted hash exactly as printed: that file is not a shell script. There are no default credentials.
 
-Sessions expire after 24 hours. Use **Sign out** in the toolbar to remove the browser's session cookie. Changing the password hash or signing secret invalidates existing sessions after restarting the app. Sessions use HttpOnly, SameSite=Lax cookies; authenticated responses are not cacheable. Login is limited to five attempts per client per minute, 60 attempts in total per minute, and two concurrent password checks per app process.
+Sessions expire after 24 hours. Use **Sign out** in the toolbar to remove the browser's session cookie. Changing the password hash or signing secret invalidates existing sessions after restarting the app. Sessions use HttpOnly, SameSite=Lax cookies; authenticated responses are not cacheable. Login is limited to five attempts per client per minute, 60 attempts in total per minute, and two concurrent password checks per app process. Login bodies have a separate 16 KiB limit checked before form parsing, including for chunked requests.
 
 Secure cookies require HTTPS. For explicit local HTTP testing, set `AUTH_COOKIE_SECURE=false` **and** a loopback `ORIGIN`, such as `http://127.0.0.1:3000`; insecure cookies with a public origin are rejected. Production with missing or invalid authentication configuration returns 503 without opening the database. Mutating requests must carry a matching `Origin` header, including authenticated API calls. All application data is shared by everyone with the password.
 
@@ -153,7 +153,7 @@ BACKUP_INTERVAL_MINUTES=5
 BACKUP_KEEP=20
 ```
 
-Uploads are limited to 25 MiB per file. Upload and ZIP-import endpoints accept raw file/archive bytes, with a 32 MiB total request-body limit by default (`pnpm start` supplies this default). The entire compressed ZIP, including archive metadata, must fit within that total. Archives exported with many files can exceed 32 MiB; to import one, raise `BODY_SIZE_LIMIT` and the matching nginx request-body limit together. Keep both limits bounded.
+Uploads are limited to 25 MiB per file. Upload and ZIP-import endpoints accept raw file/archive bytes, with a 32 MiB total request-body limit by default (`pnpm start` supplies this default). The entire compressed ZIP, including archive metadata, must fit within that total. ZIP expansion also has a cumulative 1 GiB limit enforced during decompression, including when entry sizes are unknown or misreported. Archives exported with many files can exceed 32 MiB; to import one, raise `BODY_SIZE_LIMIT` and the matching nginx request-body limit together. Keep both limits bounded and leave the separate login limit in place.
 
 Local archive backups check for changed timelines while the server is running. Retention is per timeline. Restoring an archive creates a new timeline rather than overwriting the original; archives include its referenced uploaded files. These archives are not a replacement for the hosted deployment's off-VM data snapshots.
 
@@ -174,6 +174,8 @@ Local archive backups check for changed timelines while the server is running. R
 | `pnpm check` | Type-check |
 
 Install the browser once with `pnpm exec playwright install chromium`, or set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to an existing compatible Chromium. E2E checks build and start their own production server with disposable data; they do not use your live database. Deployment-script tests exercise orchestration with fake external commands, not a live GCE VM or Podman daemon.
+
+To include isolated real-nginx proxy checks, run `TIMELINE_TEST_NGINX=/path/to/nginx pnpm test:deploy` with nginx and OpenSSL available. These checks use temporary loopback listeners and a generated test certificate, not live server configuration; they are skipped when the tools are unavailable.
 
 ---
 

@@ -14,13 +14,16 @@ const auth = () =>
 		}
 	});
 
-const event = (password = 'test-fixture-password') => {
+const event = (
+	password = 'test-fixture-password',
+	body: BodyInit = new URLSearchParams({ password })
+) => {
 	const cookies = { set: vi.fn(), delete: vi.fn() };
 	const headers = vi.fn();
 	const input = {
 		request: new Request('https://203.0.113.10/login', {
 			method: 'POST',
-			body: new URLSearchParams({ password })
+			body
 		}),
 		cookies,
 		getClientAddress: () => 'client-a',
@@ -68,6 +71,15 @@ describe('authentication form actions', () => {
 			body: new URLSearchParams()
 		});
 		expect(await makeLoginAction(auth)(input)).toMatchObject({ status: 400 });
+		expect(cookies.set).not.toHaveBeenCalled();
+	});
+
+	it('rejects oversized login request bodies before authentication', async () => {
+		const { input, cookies } = event(
+			'test-fixture-password',
+			new URLSearchParams({ password: 'test-fixture-password', padding: 'x'.repeat(20_000) })
+		);
+		expect(await makeLoginAction(auth)(input)).toMatchObject({ status: 413 });
 		expect(cookies.set).not.toHaveBeenCalled();
 	});
 

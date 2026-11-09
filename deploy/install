@@ -35,4 +35,5 @@ nginx -t
 systemctl daemon-reload
 systemctl enable timeline.service timeline-backup.timer timeline-tls-renew.timer
 systemctl restart nginx
+systemctl start timeline-backup.timer timeline-tls-renew.timer
 printf 'Setup installed. Issue first cert using /usr/local/libexec/timeline/tls-issue, then run update with an image.\n'

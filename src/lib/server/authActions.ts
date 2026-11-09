@@ -1,26 +1,20 @@
 import { fail, redirect, type RequestEvent } from '@sveltejs/kit';
 import { SESSION_LIFETIME_MS, type Authentication } from '../services/authentication';
 import { SESSION_COOKIE } from './authHandle';
+import { readLoginForm } from './loginBody';
 
 type LoginEvent = Pick<RequestEvent, 'request' | 'cookies' | 'getClientAddress' | 'setHeaders'>;
 type LogoutEvent = Pick<RequestEvent, 'cookies'>;
 type GetAuth = () => Authentication;
 
-const readPassword = async (request: Request): Promise<FormDataEntryValue | null> => {
-	try {
-		return (await request.formData()).get('password');
-	} catch {
-		// Malformed form bodies are invalid input, not an internal server failure.
-		return null;
-	}
-};
-
 export const makeLoginAction = (getAuthentication: GetAuth) => async (event: LoginEvent) => {
 	const auth = getAuthentication();
 	if (auth.mode === 'disabled') redirect(303, '/');
 	if (auth.mode === 'unavailable') return fail(503, { error: 'Authentication is not configured.' });
+	const form = await readLoginForm(event.request);
+	if (form.kind === 'too-large') return fail(413, { error: 'Login request body is too large.' });
 	const result = await auth.login({
-		password: await readPassword(event.request),
+		password: form.kind === 'form' ? form.password : null,
 		clientAddress: event.getClientAddress()
 	});
 	if (!result.ok) {
