@@ -5,7 +5,7 @@
 ;; --emulate-fhs is there because npm installs prebuilt native binaries
 ;; (libSQL, esbuild, rollup) that expect /lib and /lib64 to exist.
 (specifications->manifest
- (list "node"          ; Node.js 20.19+ (also provides npm)
+ (list "node"          ; Check that your channel supplies Node.js 26+ (also provides npm)
        "gcc-toolchain" ; libstdc++ / libgcc_s for the prebuilt libSQL binary
        "bash"
        "coreutils"

@@ -1,7 +1,7 @@
-# Timeline App — Spec v0.3
+# Timeline App — Spec v0.4
 
 ## 1. Overview
-A single-user app that runs on your machine for building and browsing horizontal timelines from **20,000 BC to 3000 AD**. There is no authentication. Data lives in a local SQLite database file.
+A single-user app for building and browsing horizontal timelines from **20,000 BC to 3000 AD**. It runs locally or on one hosted VM behind a shared-password login. There are no user accounts, roles, or user-management screens. Data lives in a local SQLite database file on persistent storage.
 
 Expected scale: **dozens to hundreds of events per timeline**.
 
@@ -121,9 +121,20 @@ Search and the tag filter apply to the **current timeline only**.
 
 ## 11. Non-Functional
 - Smooth pan, zoom, and drag with up to ~1,000 events.
-- Runs in a modern desktop browser on localhost.
-- Single user, no authentication.
+- Runs in a modern desktop browser on localhost or over HTTPS on a hosted VM.
+- Single-user workspace; hosted access requires one shared password, not user accounts.
 - Follows the practices in `AGENTS.md`.
+
+### 11.1 Hosted deployment
+- Target: a Google Compute Engine VM running Debian or Ubuntu, with Podman and systemd.
+- Package the app as an OCI image. Run it as a non-root container user, with SQLite, uploads, and local archives on a host-mounted persistent directory.
+- Expose HTTPS on a reserved static public IPv4 address; a domain name is not required. Automate certificate renewal. The app's internal HTTP listener must not be publicly reachable.
+- Provide a normal shared-password login page, secure expiring sessions, logout, and bounded login throttling. Protect application pages, APIs, uploads, and exports. Reject cross-origin mutations.
+- Require authentication in production by default and fail closed when its configuration is missing or invalid. Allow explicitly configured local-only operation without authentication.
+- Keep password hashes, session signing secrets, cloud credentials, and live data outside the image and Git history. Use the VM service account for Cloud Storage access.
+- Back up consistent application data to Google Cloud Storage daily; acceptable recovery-point loss is up to one day. Keep backup/restore separate from the app's per-timeline local archive feature. Preserve the previous data when restoring, and reject unsafe archives before changing live data.
+- Support manual and Git-triggered updates through the same deployment command, with serialized operations, readiness checks, and rollback after a failed update. The Git/CI trigger remains provider-independent.
+- Document initial setup, password changes, renewal, backup monitoring, updates, rollback, and recovery. Verify the packaged entry point and login in addition to unit tests; report cloud/container checks that could not be exercised.
 
 ## 12. Out of Scope (v1)
 - Remote databases (Turso / `sqld`), Postgres, and other databases (possible later through the adapter)

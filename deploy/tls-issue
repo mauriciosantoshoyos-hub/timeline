@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+CONFIG=${TIMELINE_DEPLOY_CONFIG:-/etc/timeline/deploy.env}
+[[ -r $CONFIG && $(stat -c %a "$CONFIG") == 600 ]] || { echo "config must be readable and mode 0600: $CONFIG" >&2; exit 1; }
+source "$CONFIG"
+IP=${TIMELINE_PUBLIC_IP:?set TIMELINE_PUBLIC_IP}
+EMAIL=${TIMELINE_ACME_EMAIL:?set TIMELINE_ACME_EMAIL}
+python3 -c 'import ipaddress,sys; ipaddress.IPv4Address(sys.argv[1])' "$IP" 2>/dev/null || { echo 'TIMELINE_PUBLIC_IP must be a valid IPv4 address' >&2; exit 2; }
+LE_DIR=/etc/letsencrypt
+WEBROOT=/var/www/letsencrypt
+CERTBOT_IMAGE=docker.io/certbot/certbot:v5.4.0
+podman run --rm --volume "$LE_DIR:/etc/letsencrypt" --volume "$WEBROOT:/var/www/letsencrypt" "$CERTBOT_IMAGE" certonly --non-interactive --agree-tos --email "$EMAIL" --webroot --webroot-path /var/www/letsencrypt --preferred-profile shortlived --ip-address "$IP" --cert-name timeline-ip
+CURRENT=/etc/nginx/sites-available/timeline
+previous="$CURRENT.pre-tls-$$"
+restore_config() {
+  status=$?
+  if (( status != 0 )) && [[ -f $previous ]]; then
+    cp -a "$previous" "$CURRENT"
+    nginx -t && systemctl reload nginx || true
+  fi
+  rm -f "$previous"
+  exit "$status"
+}
+trap restore_config EXIT
+cp -a "$CURRENT" "$previous"
+install -m 0644 /usr/local/share/timeline-nginx-tls.conf "$CURRENT"
+nginx -t
+systemctl reload nginx
+trap - EXIT
+rm -f "$previous"

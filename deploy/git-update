@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+[[ $# == 2 ]] || { echo 'usage: git-update REPOSITORY COMMIT' >&2; exit 2; }
+REPO=$1
+REV=$2
+[[ $REV =~ ^[A-Fa-f0-9]{40,64}$ ]] || { echo 'revision must be a full commit hash' >&2; exit 2; }
+commit=$(git -C "$REPO" rev-parse --verify "$REV^{commit}")
+[[ $commit == "$REV" ]] || { echo 'revision did not resolve to the exact commit' >&2; exit 2; }
+CONFIG=${TIMELINE_DEPLOY_CONFIG:-/etc/timeline/deploy.env}
+[[ -r $CONFIG && $(stat -c %a "$CONFIG") == 600 ]] || { echo "config must be readable and mode 0600: $CONFIG" >&2; exit 1; }
+source "$CONFIG"
+repo_name=${IMAGE_REPOSITORY:-localhost/timeline}
+worktree=$(mktemp -d /var/tmp/timeline-build-XXXXXX)
+rmdir "$worktree"
+cleanup() { git -C "$REPO" worktree remove --force "$worktree" >/dev/null 2>&1 || true; }
+trap cleanup EXIT
+git -C "$REPO" worktree add --detach "$worktree" "$commit"
+image="$repo_name:$commit"
+podman build --tag "$image" "$worktree"
+"$(dirname "$0")/update" "$image"

@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+[[ $# == 1 ]] || { echo 'usage: restore ARCHIVE_OR_GCS_URI' >&2; exit 2; }
+SOURCE=$1
+CONFIG=${TIMELINE_DEPLOY_CONFIG:-/etc/timeline/deploy.env}
+[[ -r $CONFIG && $(stat -c %a "$CONFIG") == 600 ]] || { echo "config must be readable and mode 0600: $CONFIG" >&2; exit 1; }
+source "$CONFIG"
+DATA_DIR=${TIMELINE_DATA_DIR:-${DATA_DIR:-/var/lib/timeline/data}}
+STATE_DIR=${TIMELINE_STATE_DIR:-/var/lib/timeline}
+mkdir -p "$STATE_DIR"
+exec 9>"$STATE_DIR/deploy.lock"
+flock -n 9 || { echo 'another deploy/backup/restore is running' >&2; exit 1; }
+archive=$(mktemp "$STATE_DIR/restore-XXXXXX.tar.gz")
+stage=$(mktemp -d "$STATE_DIR/restore-stage-XXXXXX")
+backup=
+was_active=
+cleanup() {
+  status=$?
+  if (( status != 0 )) && [[ -n $backup && -e $backup ]]; then
+    if [[ -e $DATA_DIR ]]; then mv "$DATA_DIR" "$STATE_DIR/failed-restore-$(date -u +%Y%m%dT%H%M%SZ)" || status=1; fi
+    [[ -e $DATA_DIR ]] || mv "$backup" "$DATA_DIR" || status=1
+  fi
+  if [[ $was_active == active ]]; then systemctl start timeline.service || status=1; fi
+  rm -f "$archive"
+  rm -rf "$stage"
+  exit "$status"
+}
+trap cleanup EXIT
+if [[ $SOURCE == gs://* ]]; then gcloud storage cp "$SOURCE" "$archive"; else cp -- "$SOURCE" "$archive"; fi
+python3 - "$archive" <<'PY'
+import sys, tarfile
+with tarfile.open(sys.argv[1], 'r:gz') as archive:
+    for member in archive.getmembers():
+        name = member.name
+        if name.startswith('/') or '..' in name.split('/') or member.issym() or member.islnk() or not (member.isfile() or member.isdir()):
+            raise SystemExit('unsafe archive member: ' + name)
+PY
+mkdir "$stage/extracted"
+tar -xzf "$archive" -C "$stage/extracted" --no-same-owner --no-same-permissions
+base=$(basename "$DATA_DIR")
+[[ -d $stage/extracted/$base ]] || { echo "archive must contain $base/" >&2; exit 1; }
+chown -R 1000:1000 "$stage/extracted/$base"
+was_active=$(systemctl is-active timeline.service 2>/dev/null || true)
+systemctl stop timeline.service
+candidate="$STATE_DIR/pre-restore-$(date -u +%Y%m%dT%H%M%SZ)"
+[[ ! -e $candidate ]] || { echo "preservation path already exists: $candidate" >&2; exit 1; }
+backup=$candidate
+[[ ! -e $DATA_DIR ]] || mv "$DATA_DIR" "$backup"
+mv "$stage/extracted/$base" "$DATA_DIR"
+if [[ $was_active == active ]]; then systemctl start timeline.service; fi
+backup=
+trap - EXIT
+rm -f "$archive"
+rm -rf "$stage"
+echo "restored data; prior data preserved under $STATE_DIR/pre-restore-*"

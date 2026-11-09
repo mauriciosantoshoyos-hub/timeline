@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+[[ $# == 1 ]] || { echo 'usage: update IMAGE' >&2; exit 2; }
+IMAGE=$1
+[[ $IMAGE =~ ^[A-Za-z0-9._/:@-]+$ ]] || { echo 'invalid image reference' >&2; exit 2; }
+CONFIG=${TIMELINE_DEPLOY_CONFIG:-/etc/timeline/deploy.env}
+[[ -r $CONFIG && $(stat -c %a "$CONFIG") == 600 ]] || { echo "config must be readable and mode 0600: $CONFIG" >&2; exit 1; }
+# This file is trusted root-owned shell configuration, not user input.
+source "$CONFIG"
+DATA_DIR=${TIMELINE_DATA_DIR:-${DATA_DIR:-/var/lib/timeline/data}}
+STATE_DIR=${TIMELINE_STATE_DIR:-/var/lib/timeline}
+mkdir -p "$STATE_DIR"
+exec 9>"$STATE_DIR/deploy.lock"
+flock -n 9 || { echo 'another deploy/backup/restore is running' >&2; exit 1; }
+STATE_FILE=${TIMELINE_IMAGE_STATE:-$STATE_DIR/current-image}
+PREVIOUS=$(cat "$STATE_FILE" 2>/dev/null || true)
+if podman image exists "$IMAGE" >/dev/null 2>&1; then
+  echo "using local image $IMAGE"
+else
+  podman pull "$IMAGE"
+fi
+IMAGE_ID=$(podman image inspect --format '{{.Id}}' "$IMAGE")
+[[ $IMAGE_ID =~ ^sha256:[a-f0-9]{64}$ ]] || { echo 'could not resolve image to immutable ID' >&2; exit 1; }
+printf 'IMAGE=%s\n' "$IMAGE_ID" > "$STATE_FILE.new"
+mv "$STATE_FILE.new" "$STATE_FILE"
+rollback() {
+  status=$?
+  if (( status != 0 )) && [[ -n $PREVIOUS ]]; then
+    printf '%s\n' "$PREVIOUS" > "$STATE_FILE"
+    systemctl restart timeline.service || true
+    echo "deployment failed; restored $PREVIOUS" >&2
+  fi
+  exit "$status"
+}
+trap rollback EXIT
+systemctl restart timeline.service
+for attempt in {1..30}; do
+  if curl --fail --silent --show-error http://127.0.0.1:3000/login >/dev/null; then trap - EXIT; echo "deployed $IMAGE"; exit 0; fi
+  sleep 2
+done
+echo 'app did not become healthy at /login' >&2
+exit 1

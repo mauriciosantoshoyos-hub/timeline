@@ -4,8 +4,9 @@
 	"version": "0.3.0",
 	"type": "module",
 	"engines": {
-		"node": ">=20"
+		"node": ">=26"
 	},
+	"packageManager": "pnpm@10.34.9",
 	"scripts": {
 		"dev": "vite dev",
 		"build": "vite build",
@@ -18,6 +19,8 @@
 		"test": "vitest run",
 		"test:coverage": "vitest run --coverage",
 		"test:e2e": "playwright test",
+		"test:deploy": "node --test tests/deploy/*.test.mjs && python3 -m unittest discover -s tests/deploy -p 'test_*.py'",
+		"auth:password": "node scripts/auth-password.mjs",
 		"db:generate": "drizzle-kit generate"
 	},
 	"imports": {

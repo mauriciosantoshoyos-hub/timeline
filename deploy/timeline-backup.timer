@@ -1,0 +1,11 @@
+[Unit]
+Description=Run Timeline backup daily
+
+[Timer]
+OnCalendar=*-*-* 03:17:00 UTC
+Persistent=true
+RandomizedDelaySec=15m
+Unit=timeline-backup.service
+
+[Install]
+WantedBy=timers.target

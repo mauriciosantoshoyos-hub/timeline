@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+CONFIG=${TIMELINE_DEPLOY_CONFIG:-/etc/timeline/deploy.env}
+[[ -r $CONFIG && $(stat -c %a "$CONFIG") == 600 ]] || { echo "config must be readable and mode 0600: $CONFIG" >&2; exit 1; }
+source "$CONFIG"
+DATA_DIR=${TIMELINE_DATA_DIR:-${DATA_DIR:-/var/lib/timeline/data}}
+BUCKET=${BACKUP_BUCKET:?set BACKUP_BUCKET in deploy.env}
+STATE_DIR=${TIMELINE_STATE_DIR:-/var/lib/timeline}
+mkdir -p "$STATE_DIR"
+exec 9>"$STATE_DIR/deploy.lock"
+flock -n 9 || { echo 'another deploy/backup/restore is running' >&2; exit 1; }
+archive=$(mktemp "$STATE_DIR/timeline-backup-XXXXXX.tar.gz")
+was_active=$(systemctl is-active timeline.service 2>/dev/null || true)
+restart_app() { if [[ $was_active == active ]]; then systemctl start timeline.service; fi; }
+cleanup() { status=$?; restart_app || status=1; rm -f "$archive"; exit "$status"; }
+trap cleanup EXIT
+systemctl stop timeline.service
+# Archive the whole data tree while stopped to include SQLite WAL/SHM consistently.
+tar -C "$(dirname "$DATA_DIR")" -czf "$archive" "$(basename "$DATA_DIR")"
+restart_app
+was_active=inactive
+stamp=$(date -u +%Y%m%dT%H%M%S%NZ)
+gcloud storage cp "$archive" "$BUCKET/timeline-$stamp.tar.gz"
+trap - EXIT
+rm -f "$archive"
+echo "uploaded $BUCKET/timeline-$stamp.tar.gz"

@@ -1,49 +1,17 @@
 # Timeline
 
-A single-user app for building and browsing horizontal timelines from **20,000 BC to 3000 AD**. You can add events, drag them through time, style them, tag them, link them to other events in the same timeline, and export to PDF or a `.zip` archive. Data is stored in a local SQLite file.
+A single-user app for building and browsing horizontal timelines from **20,000 BC to 3000 AD**. Add events, drag them through time, style and tag them, link related events, and export to PDF or a `.zip` archive. Run it locally or host it behind one shared password; there are no user accounts. Data stays in a SQLite file and an uploads directory.
 
 - What the app does: [`spec.md`](./spec.md)
 - How we write code: [`AGENTS.md`](./AGENTS.md)
 
 ---
 
-## Tech Stack
-
-The stack was chosen to fit `AGENTS.md`: simple, readable, functional-friendly, easy to inject dependencies into, and easy to test.
-
-| Layer | Choice | Why |
-|---|---|---|
-| Language | **TypeScript** (strict) | Precise types for dates, events, and adapters. |
-| Framework | **SvelteKit** (`adapter-node`) | One project holds the UI and a small server that talks to the DB. Little boilerplate, so components stay small. |
-| Timeline rendering | **SVG** + custom viewport/tick math | At hundreds of events, SVG is fast enough and much simpler than Canvas. Events are real elements, so they're easy to click, drag, style, and test. Zoom, pan, and ticks are small pure functions in `domain/` (d3's time scales use JS `Date`, which can't represent years before 0 reliably). |
-| Dates | **Custom `domain/dates` module** | Date libraries break before year 0. We store `{ year, month?, day?, precision }` and convert to a day number with a small pure function. |
-| Database | **SQLite** via `@libsql/client` | A local file (`file:`). libSQL leaves the door open to a remote server later without changing the schema. |
-| DB access | **Drizzle ORM** | Typed queries, migrations, and no magic. Sits behind the `TimelineStore` adapter. |
-| Validation | **Zod** | Validates user input, imports, backups, and DB rows. The Zod schema doubles as the `timeline.json` format. |
-| Archives | **fflate** | Small, dependency-free zip library for export, import, and backup archives. |
-| Markdown | **marked** + **DOMPurify** | Renders the description field safely. |
-| PDF export | **pdfmake** | Builds the PDF as plain data, which suits the functional style. It handles text wrapping and page breaks for the event list. |
-| Tests | **Vitest** + `@vitest/coverage-v8` | Fast and TypeScript-native. Coverage thresholds are set per folder. |
-| Component tests | **@testing-library/svelte** | Tests behavior, not internals. |
-| End-to-end tests | **Playwright** | Covers the key user flows. |
-| Lint / format | **ESLint** + **Prettier** | |
-| Type check | **svelte-check** | |
-| Package manager | **pnpm** | |
-
-### Deliberately left out
-- **Canvas**: not needed at this scale, and harder to test.
-- **Remote databases (Turso / `sqld`) and Postgres**: not needed for a single-user local app. Either can be added later behind `TimelineStore`.
-- **A state management library**: Svelte stores and pure functions are enough.
-- **A DI container**: plain factory functions are wired in `src/lib/server/main.ts`.
-- **Auth**: the app is single-user and runs on your own machine.
-
----
-
 ## Getting Started
 
 ### Requirements
-- Node.js 20+
-- pnpm 9+
+- Node.js 26+
+- pnpm 10.34.9 (pinned in `package.json`)
 
 ### Install and run
 ```bash
@@ -60,6 +28,18 @@ pnpm build
 pnpm start           # http://localhost:3000 (see "Network access" below)
 ```
 
+Production requires authentication by default. For a deliberately **local-only** production run, use `AUTH_MODE=disabled HOST=127.0.0.1 pnpm start`. For shared-password access, follow the authentication and hosted-deployment sections below.
+
+### Your first timeline
+
+1. Choose **New timeline**, give it a name, and set its date range.
+2. Double-click empty space in the timeline, or use the add-event button, to create an event.
+3. Select an event to edit its details in the right panel; drag it to change its date.
+4. Scroll to zoom and drag empty space to pan. Search and tag filters apply to the selected timeline.
+5. Export an archive to preserve its events and uploaded files; use PDF for a readable event list.
+
+Dates can have year, month, or day precision. The interface uses BC/AD notation; a year-only event is positioned at the beginning of that year.
+
 ### Display settings
 Use the two buttons at the top right:
 - **Moon/sun:** switches between light and dark mode.
@@ -68,7 +48,7 @@ Use the two buttons at the top right:
 Text size scales the whole interface, including the timeline drawing. Both settings are saved in the browser (`localStorage`), so each browser keeps its own. Press <kbd>/</kbd> to jump to search.
 
 ### Network access: localhost or 0.0.0.0
-The app has no login. By default it listens only on `127.0.0.1`, so only your own machine can reach it.
+Development defaults to no login and listens only on `127.0.0.1`. Production defaults to requiring the shared-password login. Do not expose a development server to the internet.
 
 Set the address and port in `.env`. Both `pnpm dev` and `pnpm start` read them:
 ```bash
@@ -89,11 +69,47 @@ PORT=8080 pnpm start
 HOST=0.0.0.0 PORT=8080 pnpm start
 pnpm dev --host 0.0.0.0 --port 8080
 ```
-Settings are applied in this order of priority: command-line flags, then variables set in the shell, then `.env`, then the defaults. `pnpm start` stops with an error if `PORT` isn't a number from 1 to 65535. Both servers stop with an error if the port is already in use.
+For `pnpm start`, settings come from shell variables, then `.env`, then defaults. Vite development/preview commands additionally accept CLI flags, which take priority. `pnpm start` does not parse host/port flags and stops with an error if `PORT` isn't a number from 1 to 65535. Both servers stop with an error if the port is already in use.
 
 To find this machine's IP on Linux, run `ip -4 addr` or `hostname -I`. If another device can't connect, check that your firewall allows the port.
 
-> **Warning:** with `HOST=0.0.0.0`, anyone who can reach that address can read, change, and delete your timelines. Only do this on a network you trust. Never forward the port through your router or expose it to the internet. To check what's listening, run `ss -ltn | grep ':3000'`. `127.0.0.1:…` means this machine only; `0.0.0.0:…` or `*:…` means every network interface.
+> **Warning:** with authentication disabled, anyone who can reach the app can read, change, and delete your timelines. For public access, use the hosted deployment with HTTPS and authentication; never expose the internal HTTP port directly.
+
+### Shared-password authentication
+
+Generate a hash interactively, without putting the password in shell history:
+
+```bash
+pnpm auth:password
+openssl rand -hex 32  # generate the separate session signing secret
+```
+
+Store the resulting hash and secret in your private configuration, not in Git or the container image:
+
+```bash
+AUTH_MODE=required
+AUTH_PASSWORD_HASH=scrypt$<salt>$<digest>
+AUTH_SESSION_SECRET=<random signing secret>
+AUTH_COOKIE_SECURE=true
+```
+
+In a shell assignment or a shell-sourced deployment environment file, single-quote the hash so `$` is preserved. In Podman's `--env-file` (`/etc/timeline/app.env`), use the unquoted hash exactly as printed: that file is not a shell script. There are no default credentials.
+
+Sessions expire after 24 hours. Use **Sign out** in the toolbar to remove the browser's session cookie. Changing the password hash or signing secret invalidates existing sessions after restarting the app. Sessions use HttpOnly, SameSite=Lax cookies; authenticated responses are not cacheable. Login is limited to five attempts per client per minute, 60 attempts in total per minute, and two concurrent password checks per app process.
+
+Secure cookies require HTTPS. For explicit local HTTP testing, set `AUTH_COOKIE_SECURE=false` **and** a loopback `ORIGIN`, such as `http://127.0.0.1:3000`; insecure cookies with a public origin are rejected. Production with missing or invalid authentication configuration returns 503 without opening the database. Mutating requests must carry a matching `Origin` header, including authenticated API calls. All application data is shared by everyone with the password.
+
+### Hosting on Google Compute Engine
+
+See **[the deployment guide](./deploy/README.md)** for a single Debian/Ubuntu VM with:
+
+- Podman and systemd, using the root [`Containerfile`](./Containerfile).
+- A static public IPv4 address, HTTPS, and automated certificate renewal; no domain required.
+- Shared-password login and persistent host-mounted SQLite/uploads/local archives.
+- Daily off-VM data snapshots to Google Cloud Storage, plus restore tooling.
+- One update mechanism for manual deployment and a provider-independent Git trigger.
+
+VM/bucket creation, IAM permissions, and firewall configuration are explicit operator steps. The tooling does not create cloud resources or embed cloud credentials. The app runs as a non-root container user; VM service administration requires root.
 
 ### Running in a Guix shell
 
@@ -104,7 +120,7 @@ The repo includes a [`manifest.scm`](./manifest.scm) with Node.js and the few sy
 guix shell --container --network --emulate-fhs -m manifest.scm
 
 # Inside the shell. Installs pnpm into the project, not your home directory:
-npm install --prefix .tools pnpm@10
+npm install --prefix .tools pnpm@10.34.9
 export PATH="$PWD/.tools/node_modules/.bin:$PATH"
 
 pnpm install
@@ -119,14 +135,15 @@ Why these flags:
 
 Tips:
 - Run `pnpm install` inside the Guix shell, not outside it, so the native binaries match the shell's environment.
-- Vite needs Node.js 20.19 or later. Check what your Guix channel provides with `guix show node`.
+- This project requires Node.js 26+. Check what your Guix channel provides with `guix show node`; the manifest does not pin or upgrade your channel. Guix is an optional development environment, not the production deployment format.
 - Without a container, `guix shell -m manifest.scm` also works on most systems. If libSQL then fails with a missing `libstdc++.so.6` or `libgcc_s.so.1`, run `export LD_LIBRARY_PATH="$GUIX_ENVIRONMENT/lib"`.
-- Playwright (`pnpm test:e2e`) downloads its own Chromium, which doesn't run under Guix. Run end-to-end tests outside Guix, or add `ungoogled-chromium` to the manifest and point Playwright at it with `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`.
+- Playwright normally uses its downloaded Chromium. If that binary cannot run in your Guix environment, run E2E tests outside Guix or supply a compatible browser using `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`. The Guix shell itself has not been validated by the container-deployment checks.
 
 ### Configuration (`.env`)
 ```bash
 HOST=127.0.0.1          # 0.0.0.0 = reachable from your network; see "Network access"
 PORT=3000
+BODY_SIZE_LIMIT=32M     # total request body limit; 32 MiB by default
 
 DATABASE_URL=file:./data/timeline.db
 
@@ -136,6 +153,10 @@ BACKUP_INTERVAL_MINUTES=5
 BACKUP_KEEP=20
 ```
 
+Uploads are limited to 25 MiB per file. Upload and ZIP-import endpoints accept raw file/archive bytes, with a 32 MiB total request-body limit by default (`pnpm start` supplies this default). The entire compressed ZIP, including archive metadata, must fit within that total. Archives exported with many files can exceed 32 MiB; to import one, raise `BODY_SIZE_LIMIT` and the matching nginx request-body limit together. Keep both limits bounded.
+
+Local archive backups check for changed timelines while the server is running. Retention is per timeline. Restoring an archive creates a new timeline rather than overwriting the original; archives include its referenced uploaded files. These archives are not a replacement for the hosted deployment's off-VM data snapshots.
+
 ---
 
 ## Scripts
@@ -144,11 +165,15 @@ BACKUP_KEEP=20
 |---|---|
 | `pnpm dev` | Start the dev server |
 | `pnpm build` / `pnpm start` | Build and run the production version locally |
-| `pnpm test` | Unit, service, adapter, and component tests |
+| `pnpm test` | Vitest unit, service, adapter, and UI tests |
 | `pnpm test:coverage` | Same, and fails if the coverage thresholds aren't met |
-| `pnpm test:e2e` | Playwright end-to-end tests |
+| `pnpm test:e2e` | Playwright login, access protection, persistence, CSRF, and logout checks |
+| `pnpm test:deploy` | Password/image contract checks and deployment-script tests (Python 3 required) |
+| `pnpm auth:password` | Generate a shared-password hash interactively |
 | `pnpm lint` | ESLint and a Prettier check |
 | `pnpm check` | Type-check |
+
+Install the browser once with `pnpm exec playwright install chromium`, or set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to an existing compatible Chromium. E2E checks build and start their own production server with disposable data; they do not use your live database. Deployment-script tests exercise orchestration with fake external commands, not a live GCE VM or Podman daemon.
 
 ---
 
@@ -170,10 +195,18 @@ src/
 tests/
   domain/  services/  adapters/  ui/  e2e/
 data/                # local DB, uploads, backups (git-ignored)
+deploy/              # VM services, HTTPS, updates, backup/restore, operator guide
+scripts/             # password hash generator
 ```
 
 ---
 
 ## Contributing
+
+### Architecture
+
+The app uses strict TypeScript, SvelteKit (`adapter-node`), SVG rendering, SQLite/libSQL with Drizzle migrations, and Zod boundary validation. Custom calendar arithmetic represents BC/AD dates and year/month/day precision without forcing timeline dates into native JavaScript `Date` values. Archives use fflate, Markdown uses marked and DOMPurify, and PDF export uses pdfmake.
+
+Domain functions stay pure; services receive injected dependencies. Concrete adapters are wired in `src/lib/server/main.ts`. No DI container, external database, or separate state-management library is required. Domain, service, and adapter coverage thresholds remain at 100%.
 
 Read [`AGENTS.md`](./AGENTS.md) first. In short: use pure functions, inject dependencies, keep functions small, keep code readable, and test everything.

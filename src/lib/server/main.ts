@@ -1,4 +1,5 @@
 import { resolve } from 'node:path';
+import { makeAuthCrypto } from '../adapters/authCrypto';
 import { openDatabase } from '../adapters/db/client';
 import { makeDbStore } from '../adapters/db/store';
 import { makeBackupFiles } from '../adapters/backups/backupFiles';
@@ -7,6 +8,7 @@ import { makeZipCodec } from '../adapters/export/zip';
 import { makeFileStore } from '../adapters/files/fileStore';
 import { randomIds, systemClock } from '../adapters/system';
 import { makeArchiveService } from '../services/archives';
+import { makeAuthentication, type Authentication } from '../services/authentication';
 import { startAutoBackup } from '../services/autoBackup';
 import { makeBackupService } from '../services/backups';
 import { makeEventService } from '../services/events';
@@ -14,6 +16,7 @@ import { makePdfService } from '../services/pdfExport';
 import { makeTimelineService } from '../services/timelines';
 import { makeUploadService } from '../services/uploads';
 import { loadEnvFile, readConfig, type Config } from './config';
+import { readAuthConfig } from './authConfig';
 
 /** The only place that knows the concrete implementations. */
 export const createApp = async (config: Config) => {
@@ -53,7 +56,32 @@ export type App = Awaited<ReturnType<typeof createApp>>;
 
 // Kept on globalThis so Vite's hot reload reuses one app instead of starting a second
 // backup timer each time this module is re-evaluated.
-const holder = globalThis as typeof globalThis & { __timelineApp?: Promise<App> };
+const holder = globalThis as typeof globalThis & {
+	__timelineApp?: Promise<App>;
+	__timelineAuth?: Authentication;
+};
+
+// Reuse the existing HMR holder: recreating auth per request would reset rate limits.
+// Authentication must initialize independently, before any database access.
+export const getAuthentication = (): Authentication => {
+	if (holder.__timelineAuth) return holder.__timelineAuth;
+	loadEnvFile();
+	const config = readAuthConfig(process.env);
+	if (!config.ok) {
+		console.error(`[timeline] ${config.error}`);
+		holder.__timelineAuth = { mode: 'unavailable' };
+	} else {
+		holder.__timelineAuth =
+			config.value.mode === 'disabled'
+				? { mode: 'disabled' }
+				: makeAuthentication({
+						clock: systemClock,
+						crypto: makeAuthCrypto(config.value),
+						cookieSecure: config.value.cookieSecure
+					});
+	}
+	return holder.__timelineAuth;
+};
 
 export const getApp = (): Promise<App> => {
 	if (!holder.__timelineApp) {

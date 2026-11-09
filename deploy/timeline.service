@@ -1,0 +1,17 @@
+[Unit]
+Description=Timeline application container
+After=network-online.target
+Wants=network-online.target
+RequiresMountsFor=/var/lib/timeline/data
+
+[Service]
+Type=simple
+EnvironmentFile=/var/lib/timeline/current-image
+ExecStartPre=-/usr/bin/podman rm -f timeline
+ExecStart=/usr/bin/podman run --rm --name timeline --publish 127.0.0.1:3000:3000 --env-file /etc/timeline/app.env --volume /var/lib/timeline/data:/app/data:Z ${IMAGE}
+ExecStop=-/usr/bin/podman stop --time 30 timeline
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

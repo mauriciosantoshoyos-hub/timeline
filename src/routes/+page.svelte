@@ -8,7 +8,9 @@
 	import { createSettings } from '#lib/ui/settings.svelte.ts';
 	import TimelineView from '#lib/ui/TimelineView.svelte';
 	import TopBar from '#lib/ui/TopBar.svelte';
+	import type { PageProps } from './$types';
 
+	let { data }: PageProps = $props();
 	const app = createAppState(makeApi((...args) => fetch(...args)));
 	const settings = createSettings();
 	const newId = () => crypto.randomUUID();
@@ -46,7 +48,9 @@
 <svelte:window {onkeydown} />
 
 <div class="app" class:left-open={app.state.leftOpen} class:right-open={app.selected !== null}>
-	<div class="top"><TopBar {app} {settings} /></div>
+	<div class="top">
+		<TopBar {app} {settings} authenticationRequired={data.authentication.required} />
+	</div>
 	{#if app.state.leftOpen}
 		<div class="leftcol"><LeftPanel {app} /></div>
 	{/if}

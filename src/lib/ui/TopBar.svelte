@@ -9,7 +9,15 @@
 	import Popover from './Popover.svelte';
 	import type { Settings } from './settings.svelte';
 
-	let { app, settings }: { app: AppState; settings: Settings } = $props();
+	let {
+		app,
+		settings,
+		authenticationRequired = false
+	}: {
+		app: AppState;
+		settings: Settings;
+		authenticationRequired?: boolean;
+	} = $props();
 
 	let from = $state<TimelineDate | null>(null);
 	let to = $state<TimelineDate | null>(null);
@@ -252,6 +260,11 @@
 			<span class="sep" aria-hidden="true"></span>
 		{/if}
 		<DisplayMenu {settings} />
+		{#if authenticationRequired}
+			<form method="POST" action="/logout">
+				<button type="submit" class="ghost">Sign out</button>
+			</form>
+		{/if}
 	</div>
 </header>
 

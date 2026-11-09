@@ -1,0 +1,7 @@
+[Unit]
+Description=Renew Timeline short-lived IP certificate
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/timeline/deploy.env
+ExecStart=/usr/local/libexec/timeline/tls-renew

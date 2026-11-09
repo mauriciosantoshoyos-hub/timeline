@@ -7,11 +7,49 @@ import { existsSync } from 'node:fs';
 
 if (existsSync('.env')) process.loadEnvFile('.env');
 
+// A direct `pnpm start` must require authentication just like the container does.
+process.env.NODE_ENV ||= 'production';
+
 const DEFAULT_HOST = '127.0.0.1';
 const DEFAULT_PORT = '3000';
+const DEFAULT_BODY_SIZE_LIMIT = '32M';
+const ORIGIN_HOST_HEADER = 'x-timeline-origin-host';
+const ORIGIN_PROTOCOL_HEADER = 'x-timeline-origin-protocol';
+
+const readOrigin = (value) => {
+	if (!value) return null;
+	try {
+		const origin = new URL(value);
+		if (
+			!['http:', 'https:'].includes(origin.protocol) ||
+			origin.username ||
+			origin.password ||
+			origin.pathname !== '/' ||
+			origin.search ||
+			origin.hash
+		)
+			throw new Error('Not an origin');
+		return origin;
+	} catch {
+		console.error(
+			'ORIGIN must be an http(s) origin without credentials, a path, query, or fragment.'
+		);
+		process.exit(1);
+	}
+};
+
+const origin = readOrigin(process.env.ORIGIN);
+if (origin) {
+	// adapter-node 6 no longer reads runtime ORIGIN. Own these headers rather than
+	// trusting values supplied by clients, so both native and app CSRF checks agree.
+	process.env.HOST_HEADER = ORIGIN_HOST_HEADER;
+	process.env.PROTOCOL_HEADER = ORIGIN_PROTOCOL_HEADER;
+	process.env.PORT_HEADER = '';
+}
 
 process.env.HOST ||= DEFAULT_HOST;
 process.env.PORT ||= DEFAULT_PORT;
+process.env.BODY_SIZE_LIMIT ||= DEFAULT_BODY_SIZE_LIMIT;
 
 const port = Number(process.env.PORT);
 if (!Number.isInteger(port) || port < 1 || port > 65535) {
@@ -24,4 +62,9 @@ if (!existsSync('build/index.js')) {
 	process.exit(1);
 }
 
-await import('./build/index.js');
+const { server } = await import('./build/index.js');
+if (origin)
+	server.prependListener('request', (request) => {
+		request.headers[ORIGIN_HOST_HEADER] = origin.host;
+		request.headers[ORIGIN_PROTOCOL_HEADER] = origin.protocol.slice(0, -1);
+	});
