@@ -34,7 +34,7 @@
 	const otherEvents = $derived(app.state.events.filter((e) => e.id !== event.id));
 
 	const save = async (patch: Partial<TimelineEvent>) => {
-		if (!(await app.saveEvent({ ...event, ...patch }))) revision += 1;
+		if (!(await app.saveEvent(event.id, patch))) revision += 1;
 	};
 
 	const textValue = (e: Event): string => (e.currentTarget as HTMLInputElement).value;

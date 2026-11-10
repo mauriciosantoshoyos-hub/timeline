@@ -137,12 +137,38 @@ describe('archive service', () => {
 describe('backup service', () => {
 	it('backs up changed timelines and skips unchanged ones', async () => {
 		const s = setup();
+		s.clock.advance(1000);
 		expect(await s.backups.runBackups()).toBe(1);
 		expect(await s.backups.runBackups()).toBe(0);
 		s.clock.advance(1000);
 		s.store.timelines.set('t', { ...s.store.timelines.get('t')!, updatedAt: s.clock.now() });
+		s.clock.advance(1000);
 		expect(await s.backups.runBackups()).toBe(1);
 		expect(s.backupFiles.data.size).toBe(2);
+	});
+
+	it('backs up again when the timeline changes while a backup is being written', async () => {
+		const s = setup();
+		s.clock.advance(1000);
+		const editDuringExport = async (id: string) => {
+			const archive = await s.archives.exportTimeline(id);
+			s.clock.advance(10);
+			s.store.timelines.set('t', { ...s.store.timelines.get('t')!, updatedAt: s.clock.now() });
+			s.clock.advance(10);
+			return archive;
+		};
+		const backups = makeBackupService({
+			store: s.store,
+			backups: s.backupFiles,
+			archives: { ...s.archives, exportTimeline: editDuringExport },
+			clock: s.clock,
+			keep: 5,
+			log: s.log
+		});
+		const startedAt = s.clock.now();
+		expect(await backups.runBackups()).toBe(1);
+		expect((await backups.list()).map((b) => b.createdAt)).toEqual([startedAt]);
+		expect(await s.backups.runBackups()).toBe(1);
 	});
 
 	it('keeps only the newest N backups per timeline', async () => {

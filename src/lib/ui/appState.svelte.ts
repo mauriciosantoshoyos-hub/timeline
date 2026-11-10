@@ -10,6 +10,7 @@ import { applyFilter, collectTags, matchesSearch, matchesTags } from '../domain/
 import type { EventInput, TimelineInput } from '../domain/schemas';
 import { clampViewport, fitRange, unionRange, type Viewport } from '../domain/viewport';
 import type { Api } from './api';
+import { makeEventSaver } from './eventSaves';
 
 const DEFAULT_WIDTH = 1000;
 
@@ -36,11 +37,6 @@ export const newEventInput = (date: TimelineDate): EventInput => ({
 	style: DEFAULT_STYLE,
 	attributes: []
 });
-
-const replaceById = <T extends { id: string }>(items: readonly T[], item: T): T[] =>
-	items.some((i) => i.id === item.id)
-		? items.map((i) => (i.id === item.id ? item : i))
-		: [...items, item];
 
 /** UI state and the actions that change it. Business rules stay in the domain and on the server. */
 export const createAppState = (api: Api) => {
@@ -142,19 +138,18 @@ export const createAppState = (api: Api) => {
 		if (v) return addEvent(fromDayNumber(Math.round((v.startDay + v.endDay) / 2), precision));
 	};
 
-	const saveEvent = async (event: TimelineEvent): Promise<boolean> => {
-		const result = await api.updateEvent(event.id, toInput(event));
-		if (!result.ok) return (fail(result.error), false);
-		state.events = replaceById(state.events, result.value);
-		return true;
-	};
+	const saver = makeEventSaver({
+		read: () => state.events,
+		write: (events) => (state.events = events),
+		send: (event) => api.updateEvent(event.id, toInput(event)),
+		fail
+	});
 
-	/** Optimistic move used while dragging; reverts if the server rejects it. */
-	const moveEvent = async (event: TimelineEvent, date: TimelineDate) => {
-		const previous = state.events;
-		state.events = replaceById(state.events, { ...event, date });
-		if (!(await saveEvent({ ...event, date }))) state.events = previous;
-	};
+	/** Shows an edit at once and saves it; a rejected edit is reverted. */
+	const saveEvent = (id: string, patch: Partial<TimelineEvent>): Promise<boolean> =>
+		saver.update(id, patch);
+
+	const moveEvent = (id: string, date: TimelineDate) => saver.update(id, { date });
 
 	const deleteEvent = async (id: string) => {
 		const result = await api.deleteEvent(id);

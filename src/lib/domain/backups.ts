@@ -24,11 +24,15 @@ export const newestBackupTime = (backups: readonly BackupInfo[], timelineId: str
 		.filter((b) => b.timelineId === timelineId)
 		.reduce((max, b) => Math.max(max, b.createdAt), -Infinity);
 
-/** A timeline needs a backup when it changed after its newest backup. */
+/**
+ * A timeline needs a backup when it may have changed since its newest backup.
+ * Backup times are taken before the timeline is read, so a change in the same
+ * millisecond may be missing from the backup and counts as a change.
+ */
 export const needsBackup = (
 	timeline: { id: string; updatedAt: number },
 	backups: readonly BackupInfo[]
-): boolean => timeline.updatedAt > newestBackupTime(backups, timeline.id);
+): boolean => timeline.updatedAt >= newestBackupTime(backups, timeline.id);
 
 /** Backups beyond the newest `keep` for one timeline. */
 export const backupsToPrune = (

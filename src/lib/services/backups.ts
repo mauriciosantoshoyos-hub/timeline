@@ -23,14 +23,16 @@ export type BackupListItem = BackupInfo & { readonly timelineName: string | null
 
 export const makeBackupService = ({ store, backups, archives, clock, keep, log }: Deps) => {
 	const backupTimeline = async (timeline: Timeline, existing: BackupInfo[]): Promise<boolean> => {
+		// Taken before reading, so edits made during the export trigger another backup.
+		const createdAt = clock.now();
 		const archive = await archives.exportTimeline(timeline.id);
 		if (!archive.ok) {
 			log(`Backup of "${timeline.name}" failed: ${archive.error.message}`);
 			return false;
 		}
-		const fileName = backupFileName(timeline.id, clock.now());
+		const fileName = backupFileName(timeline.id, createdAt);
 		await backups.write(fileName, archive.value.bytes);
-		const all = [...existing, { fileName, timelineId: timeline.id, createdAt: clock.now() }];
+		const all = [...existing, { fileName, timelineId: timeline.id, createdAt }];
 		await Promise.all(
 			backupsToPrune(all, timeline.id, keep).map((b) => backups.remove(b.fileName))
 		);

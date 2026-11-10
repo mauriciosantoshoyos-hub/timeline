@@ -188,7 +188,7 @@
 		const event = app.state.events.find((e) => e.id === id);
 		if (!event) return;
 		if (!moved) app.state.selectedId = id;
-		else if (date && compareDates(date, event.date) !== 0) void app.moveEvent(event, date);
+		else if (date && compareDates(date, event.date) !== 0) void app.moveEvent(event.id, date);
 	};
 
 	const ondblclick = (e: MouseEvent) => {

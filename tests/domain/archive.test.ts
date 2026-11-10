@@ -156,9 +156,11 @@ describe('backups', () => {
 		expect(parseBackupFileName('notes.txt')).toBeNull();
 	});
 
-	it('needs a backup only when the timeline changed after its newest backup', () => {
+	it('needs a backup only when the timeline may have changed since its newest backup', () => {
 		expect(newestBackupTime(list, 'a')).toBe(3);
-		expect(needsBackup({ id: 'a', updatedAt: 3 }, list)).toBe(false);
+		expect(needsBackup({ id: 'a', updatedAt: 2 }, list)).toBe(false);
+		// A same-millisecond change may have missed the snapshot, so it is backed up again.
+		expect(needsBackup({ id: 'a', updatedAt: 3 }, list)).toBe(true);
 		expect(needsBackup({ id: 'a', updatedAt: 4 }, list)).toBe(true);
 		expect(needsBackup({ id: 'new', updatedAt: 0 }, list)).toBe(true);
 	});
