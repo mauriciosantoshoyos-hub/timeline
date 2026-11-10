@@ -41,13 +41,13 @@ const setup = () => {
 			title: 'Founding',
 			attributes: [
 				{ id: 'x', type: 'image', label: 'map', value: 'upload:map.png' },
-				{ id: 'y', type: 'event_link', label: 'next', value: 'b' }
+				{ id: 'y', type: 'parent_event', label: 'next', value: 'b' }
 			]
 		})
 	);
 	store.events.set(
 		'b',
-		makeEvent({ id: 'b', timelineId: 't', title: 'Fall', date: year(476), tags: ['war'] })
+		makeEvent({ id: 'b', timelineId: 't', title: 'Fall', start: year(476), tags: ['war'] })
 	);
 	files.data.set('map.png', new Uint8Array([9, 9]));
 	return { store, files, clock, archives, backups, backupFiles, log };
@@ -80,7 +80,7 @@ describe('archive service', () => {
 		expect((await s.archives.exportTimeline('nope')).ok).toBe(false);
 	});
 
-	it('imports an export as a new timeline with new ids, remapped links, and copied files', async () => {
+	it('imports an export as a new timeline with new ids, remapped parents, and copied files', async () => {
 		const s = setup();
 		const exported = await s.archives.exportTimeline('t');
 		const result = await s.archives.importArchive(
@@ -88,9 +88,12 @@ describe('archive service', () => {
 		);
 		expect(result).toMatchObject({
 			ok: true,
-			value: { name: 'Rome: Rise & Fall', id: expect.stringMatching(/^n/) }
+			value: {
+				timeline: { name: 'Rome: Rise & Fall', id: expect.stringMatching(/^n/) },
+				notes: []
+			}
 		});
-		const newId = result.ok ? result.value.id : '';
+		const newId = result.ok ? result.value.timeline.id : '';
 		const imported = await s.store.listEvents(newId);
 		expect(imported).toHaveLength(2);
 		const founding = imported.find((e) => e.title === 'Founding')!;
@@ -121,6 +124,43 @@ describe('archive service', () => {
 		});
 		expect(s.store.commits.length).toBe(before);
 		expect(s.files.data.size).toBe(1);
+	});
+
+	it('imports a version 1 archive and reports links it had to drop', async () => {
+		const s = setup();
+		const event = (id: string, attributes: unknown[]) => ({
+			id,
+			title: id.toUpperCase(),
+			date: year(10),
+			duration: { amount: 2, unit: 'years' },
+			summary: '',
+			description: '',
+			tags: [],
+			style: makeEvent().style,
+			attributes
+		});
+		const link = (id: string, value: string) => ({ id, type: 'event_link', label: '', value });
+		const v1 = {
+			schemaVersion: 1,
+			timeline: { name: 'Old', start: year(0), end: year(100) },
+			events: [
+				event('a', []),
+				event('b', [link('1', 'a')]),
+				event('c', [link('2', 'a'), link('3', 'b')])
+			]
+		};
+		const result = await s.archives.importArchive(pack(v1));
+		expect(result).toMatchObject({
+			ok: true,
+			value: {
+				notes: ['Removed the link from "C" to "B": an event can have only one Parent Event.']
+			}
+		});
+		const imported = await s.store.listEvents(result.ok ? result.value.timeline.id : '');
+		const byTitle = Object.fromEntries(imported.map((e) => [e.title, e]));
+		expect(byTitle.A.end).toEqual(year(11));
+		expect(byTitle.B.attributes).toMatchObject([{ type: 'parent_event', value: byTitle.A.id }]);
+		expect(byTitle.C.attributes).toMatchObject([{ type: 'parent_event', value: byTitle.A.id }]);
 	});
 
 	it('ignores archive entries outside files/', async () => {
@@ -206,7 +246,7 @@ describe('backup service', () => {
 		const result = await s.backups.restore(backup.fileName);
 		expect(result).toMatchObject({
 			ok: true,
-			value: { name: 'Rome: Rise & Fall (restored 2026-10-27 12:00)' }
+			value: { timeline: { name: 'Rome: Rise & Fall (restored 2026-10-27 12:00)' } }
 		});
 		expect(s.store.timelines.size).toBe(2);
 		expect((await s.backups.restore('missing__1.zip')).ok).toBe(false);

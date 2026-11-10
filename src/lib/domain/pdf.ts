@@ -1,6 +1,8 @@
-import { formatDate, formatDuration } from './dateFormat';
-import { hasDuration, type Timeline, type TimelineEvent } from './model';
+import { formatDate } from './dateFormat';
+import { outlineOf, type OutlineEntry } from './hierarchy';
+import type { Timeline, TimelineEvent } from './model';
 import type { SortOrder } from './query';
+import { describeWhen } from './when';
 
 /** A pdfmake document definition, kept as plain data. */
 export type PdfContent = Record<string, unknown> | string;
@@ -10,6 +12,9 @@ export type PdfDocument = {
 	readonly styles: Record<string, Record<string, unknown>>;
 	readonly defaultStyle: Record<string, unknown>;
 };
+
+/** Points each sub-event is indented per level below its parent. */
+export const SUB_EVENT_INDENT = 18;
 
 const SORT_LABELS: Record<string, string> = {
 	'date:asc': 'date, oldest first',
@@ -29,22 +34,17 @@ export const markdownToPlainText = (markdown: string): string =>
 		.replace(/`([^`]*)`/g, '$1')
 		.trim();
 
-const dateLine = (event: TimelineEvent): string =>
-	hasDuration(event) && event.duration
-		? `${formatDate(event.date)} · ${formatDuration(event.duration)}`
-		: formatDate(event.date);
-
 const optional = (text: string, style: string): PdfContent[] => (text ? [{ text, style }] : []);
 
-const eventEntry = (event: TimelineEvent): PdfContent => ({
+const eventEntry = ({ event, level }: OutlineEntry<TimelineEvent>): PdfContent => ({
 	stack: [
 		{ text: event.title, style: 'title' },
-		{ text: dateLine(event), style: 'meta' },
+		{ text: describeWhen(event), style: 'meta' },
 		...optional(event.tags.length ? `Tags: ${event.tags.join(', ')}` : '', 'meta'),
 		...optional(event.summary, 'summary'),
 		...optional(markdownToPlainText(event.description), 'body')
 	],
-	margin: [0, 0, 0, 14],
+	margin: [(level - 1) * SUB_EVENT_INDENT, 0, 0, 14],
 	unbreakable: false
 });
 
@@ -61,7 +61,7 @@ export const buildPdfDocument = (
 			style: 'meta',
 			margin: [0, 0, 0, 16]
 		},
-		...(events.length ? events.map(eventEntry) : [{ text: 'No events.', style: 'body' }])
+		...(events.length ? outlineOf(events).map(eventEntry) : [{ text: 'No events.', style: 'body' }])
 	],
 	styles: {
 		heading: { fontSize: 20, bold: true, margin: [0, 0, 0, 4] },

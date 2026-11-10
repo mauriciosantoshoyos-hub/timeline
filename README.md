@@ -1,6 +1,6 @@
 # Timeline
 
-A single-user app for building and browsing horizontal timelines from **20,000 BC to 3000 AD**. Add events, drag them through time, style and tag them, link related events, and export to PDF or a `.zip` archive. Run it locally or host it behind one shared password; there are no user accounts. Data stays in a SQLite file and an uploads directory.
+A single-user app for building and browsing horizontal timelines from **20,000 BC to 3000 AD**. Add events with start and end dates, group them as sub-events, style and tag them, and export to PDF or a `.zip` archive. Run it locally or host it behind one shared password; there are no user accounts. Data stays in a SQLite file and an uploads directory.
 
 - What the app does: [`spec.md`](./spec.md)
 - How we write code: [`AGENTS.md`](./AGENTS.md)
@@ -74,11 +74,13 @@ To start it at boot, use [`deploy/timeline-simple.service`](./deploy/timeline-si
 
 1. Choose **New timeline**, give it a name, and set its date range.
 2. Double-click empty space in the timeline, or use the add-event button, to create an event.
-3. Select an event to edit its details in the right panel; drag it to change its date.
-4. Scroll to zoom and drag empty space to pan. Search and tag filters apply to the selected timeline.
-5. Export an archive to preserve its events and uploaded files; use PDF for a readable event list.
+3. Select an event to edit it in the right panel. Its start and end dates set where it sits (events can't be dragged), and the panel shows the calculated duration. Panel sections collapse, and the choice is remembered on this device.
+4. Use **Create Sub-Event** in an event's panel, or set an event's **Parent Event**, to group events up to three levels deep. Sub-events are drawn just below their parent with a link icon. An event with sub-events can't be deleted until they are deleted or moved.
+5. Databases and archives from earlier versions are upgraded automatically: durations become end dates, and each event's first event link becomes its Parent Event. Other links are dropped and listed — in the server log for a database, in a notice for an imported archive.
+6. Scroll to zoom and drag empty space to pan. Search and tag filters apply to the selected timeline.
+7. Export an archive to preserve its events and uploaded files; use PDF for a readable event list, with sub-events indented under their parent.
 
-Dates can have year, month, or day precision. The interface uses BC/AD notation; a year-only event is positioned at the beginning of that year.
+Dates can have year, month, or day precision. The interface uses BC/AD notation; a year-only start is positioned at the beginning of that year. End dates are inclusive: an event from 1914 to 1918 covers both whole years and lasts 5 years.
 
 ### Display settings
 Use the two buttons at the top right:

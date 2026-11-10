@@ -10,7 +10,8 @@ export type TimelineDate = {
 	readonly precision: Precision;
 };
 
-export type DurationUnit = 'days' | 'months' | 'years';
+type DurationUnit = 'days' | 'months' | 'years';
+/** How events stored their length before they had end dates; used only to upgrade old data. */
 export type Duration = { readonly amount: number; readonly unit: DurationUnit };
 
 export const MIN_YEAR = -19999;
@@ -130,21 +131,29 @@ export const fromDayNumber = (days: number, precision: Precision): TimelineDate 
 	return { ...c, precision };
 };
 
-/** Moves a date by whole units of its own precision. */
-export const shiftDate = (date: TimelineDate, steps: number): TimelineDate => {
-	if (date.precision === 'year') return { year: date.year + steps, precision: 'year' };
-	if (date.precision === 'month') {
-		const c = addMonthsToCivil(periodStart(date), steps);
-		return { year: c.year, month: c.month, precision: 'month' };
-	}
-	return fromDayNumber(toDayNumber(date) + steps, 'day');
+/** Whole calendar years, months, and days. */
+export type Elapsed = { readonly years: number; readonly months: number; readonly days: number };
+
+/**
+ * Time from the start of `startDay` to the start of `endDayExclusive`, counted the way a
+ * calendar does: whole months first (clamped to the month's length), then the remaining days.
+ */
+export const elapsedBetween = (startDay: number, endDayExclusive: number): Elapsed => {
+	const from = daysToCivil(startDay);
+	const to = daysToCivil(endDayExclusive);
+	const monthSteps = (to.year - from.year) * MONTHS_PER_YEAR + (to.month - from.month);
+	const months = to.day < from.day ? monthSteps - 1 : monthSteps;
+	const days = endDayExclusive - civilDays(addMonthsToCivil(from, months));
+	return {
+		years: Math.floor(months / MONTHS_PER_YEAR),
+		months: months % MONTHS_PER_YEAR,
+		days
+	};
 };
 
-const AVERAGE_DAYS: Record<Precision, number> = { year: 365.2425, month: 30.436875, day: 1 };
-
-/** Moves a date by roughly `deltaDays`, rounded to whole units of its precision. */
-export const shiftDateByDays = (date: TimelineDate, deltaDays: number): TimelineDate =>
-	shiftDate(date, Math.round(deltaDays / AVERAGE_DAYS[date.precision]));
+/** True when both dates name the same period with the same precision. */
+export const isSameDate = (a: TimelineDate, b: TimelineDate): boolean =>
+	a.precision === b.precision && toDayNumber(a) === toDayNumber(b);
 
 export const compareDates = (a: TimelineDate, b: TimelineDate): number =>
 	toDayNumber(a) - toDayNumber(b);

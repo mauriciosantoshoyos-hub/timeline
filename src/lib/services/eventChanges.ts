@@ -1,12 +1,12 @@
+import { detachChildrenOf } from '../domain/hierarchy';
 import type { TimelineEvent } from '../domain/model';
-import { removeLinksTo } from '../domain/rules';
 import type { StoreChanges } from './deps';
 
-/** Store changes that delete events and strip links pointing at them. */
+/** Store changes that delete events; their remaining sub-events lose their Parent Event. */
 export const deleteEventsChanges = (
 	events: readonly TimelineEvent[],
 	deleteIds: ReadonlySet<string>
 ): StoreChanges => ({
 	deleteEventIds: [...deleteIds],
-	events: removeLinksTo(events, deleteIds)
+	events: detachChildrenOf(events, deleteIds)
 });

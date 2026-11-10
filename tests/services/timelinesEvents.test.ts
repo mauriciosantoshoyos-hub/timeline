@@ -7,7 +7,7 @@ import {
 	storedUploadName,
 	MAX_UPLOAD_BYTES
 } from '../../src/lib/services/uploads';
-import { eventInput, makeEvent, makeTimeline, year } from '../builders';
+import { eventInput, makeEvent, makeTimeline, parentAttr, year } from '../builders';
 import { makeFakeClock, makeFakeFiles, makeFakeStore, makeSeqIds } from '../fakes';
 
 const setup = () => {
@@ -25,12 +25,7 @@ const setup = () => {
 	};
 };
 
-const link = (target: string) => ({
-	id: `l-${target}`,
-	type: 'event_link' as const,
-	label: 'see',
-	value: target
-});
+const link = (target: string) => parentAttr(target, `l-${target}`);
 
 describe('timeline service', () => {
 	let s: ReturnType<typeof setup>;
@@ -90,10 +85,10 @@ describe('timeline service', () => {
 
 	it('asks for confirmation before shrinking past existing events, and changes nothing', async () => {
 		s.store.timelines.set('t', makeTimeline({ id: 't' }));
-		s.store.events.set('a', makeEvent({ id: 'a', timelineId: 't', date: year(100) }));
+		s.store.events.set('a', makeEvent({ id: 'a', timelineId: 't', start: year(100) }));
 		s.store.events.set(
 			'b',
-			makeEvent({ id: 'b', timelineId: 't', title: 'Late', date: year(1900) })
+			makeEvent({ id: 'b', timelineId: 't', title: 'Late', start: year(1900) })
 		);
 		s.store.events.set('c', makeEvent({ id: 'c', timelineId: 't', attributes: [link('b')] }));
 		const result = await s.timelines.update(
@@ -103,20 +98,24 @@ describe('timeline service', () => {
 		);
 		expect(result).toEqual({
 			ok: true,
-			value: { status: 'confirm', eventsToDelete: [{ id: 'b', title: 'Late' }], linksRemoved: 1 }
+			value: {
+				status: 'confirm',
+				eventsToDelete: [{ id: 'b', title: 'Late' }],
+				subEventsDetached: 1
+			}
 		});
 		expect(s.store.events.size).toBe(3);
 		expect(s.store.timelines.get('t')?.name).toBe('History');
 	});
 
-	it('deletes out-of-range events, their links, and unused uploads when confirmed', async () => {
+	it('deletes out-of-range events and unused uploads, keeping their sub-events as top-level events', async () => {
 		s.store.timelines.set('t', makeTimeline({ id: 't' }));
 		s.store.events.set(
 			'b',
 			makeEvent({
 				id: 'b',
 				timelineId: 't',
-				date: year(1900),
+				start: year(1900),
 				attributes: [{ id: 'f', type: 'image', label: '', value: 'upload:b.png' }]
 			})
 		);
@@ -166,7 +165,7 @@ describe('event service', () => {
 
 	it('creates an event and bumps the timeline updatedAt', async () => {
 		s.clock.advance(10);
-		const result = await s.events.create('t', eventInput({ title: 'Founding', date: year(5) }));
+		const result = await s.events.create('t', eventInput({ title: 'Founding', start: year(5) }));
 		expect(result).toMatchObject({
 			ok: true,
 			value: { id: 'id1', timelineId: 't', title: 'Founding' }
@@ -175,8 +174,8 @@ describe('event service', () => {
 	});
 
 	it('rejects an event outside the timeline or ending past it', async () => {
-		expect((await s.events.create('t', eventInput({ date: year(200) }))).ok).toBe(false);
-		const long = eventInput({ date: year(90), duration: { amount: 20, unit: 'years' } });
+		expect((await s.events.create('t', eventInput({ start: year(200) }))).ok).toBe(false);
+		const long = eventInput({ start: year(90), end: year(110) });
 		expect(await s.events.create('t', long)).toMatchObject({
 			ok: false,
 			error: { kind: 'invalid' }
@@ -184,7 +183,18 @@ describe('event service', () => {
 		expect(s.store.events.size).toBe(0);
 	});
 
-	it('rejects links to events in another timeline', async () => {
+	it('rejects an end before the start', async () => {
+		const result = await s.events.create('t', eventInput({ start: year(5), end: year(4) }));
+		expect(result).toEqual({
+			ok: false,
+			error: {
+				kind: 'invalid',
+				message: 'end: The end date must be on or after the start date.'
+			}
+		});
+	});
+
+	it('rejects a Parent Event in another timeline', async () => {
 		s.store.timelines.set('other', makeTimeline({ id: 'other' }));
 		s.store.events.set('x', makeEvent({ id: 'x', timelineId: 'other' }));
 		const result = await s.events.create('t', eventInput({ attributes: [link('x')] }));
@@ -194,7 +204,7 @@ describe('event service', () => {
 		});
 	});
 
-	it('accepts links to events in the same timeline', async () => {
+	it('accepts a Parent Event in the same timeline', async () => {
 		s.store.events.set('a', makeEvent({ id: 'a', timelineId: 't' }));
 		expect((await s.events.create('t', eventInput({ attributes: [link('a')] }))).ok).toBe(true);
 	});
@@ -228,7 +238,7 @@ describe('event service', () => {
 	it('keeps uploads when an update fails', async () => {
 		s.store.events.set('a', makeEvent({ id: 'a', timelineId: 't' }));
 		await s.files.write('orphan.png', new Uint8Array([1]));
-		expect((await s.events.update('a', eventInput({ date: year(500) }))).ok).toBe(false);
+		expect((await s.events.update('a', eventInput({ start: year(500) }))).ok).toBe(false);
 		expect(s.files.data.size).toBe(1);
 	});
 
@@ -238,7 +248,29 @@ describe('event service', () => {
 		expect((await s.events.update('a', { title: 'x' })).ok).toBe(false);
 	});
 
-	it('duplicates every field with new attribute ids; links to the original stay put', async () => {
+	it('rejects a sub-event deeper than 3 levels and a Parent Event loop', async () => {
+		s.store.events.set('a', makeEvent({ id: 'a', timelineId: 't' }));
+		s.store.events.set('b', makeEvent({ id: 'b', timelineId: 't', attributes: [link('a')] }));
+		s.store.events.set('c', makeEvent({ id: 'c', timelineId: 't', attributes: [link('b')] }));
+		const deep = await s.events.create('t', eventInput({ attributes: [link('c')] }));
+		expect(deep).toMatchObject({
+			ok: false,
+			error: { message: expect.stringContaining('3 levels') }
+		});
+		const loop = await s.events.update('a', eventInput({ attributes: [link('c')] }));
+		expect(loop).toMatchObject({
+			ok: false,
+			error: { message: expect.stringContaining('own sub-event') }
+		});
+	});
+
+	it('saves a sub-event outside its parent’s dates', async () => {
+		s.store.events.set('a', makeEvent({ id: 'a', timelineId: 't', start: year(10) }));
+		const sub = eventInput({ start: year(50), attributes: [link('a')] });
+		expect((await s.events.create('t', sub)).ok).toBe(true);
+	});
+
+	it('duplicates every field with new attribute ids, keeping the same Parent Event', async () => {
 		s.store.events.set('a', makeEvent({ id: 'a', timelineId: 't', tags: ['x'] }));
 		s.store.events.set('b', makeEvent({ id: 'b', timelineId: 't', attributes: [link('a')] }));
 		const result = await s.events.duplicate('b');
@@ -250,14 +282,28 @@ describe('event service', () => {
 		expect((await s.events.duplicate('nope')).ok).toBe(false);
 	});
 
-	it('previews and deletes an event, removing links to it', async () => {
+	it('refuses to delete an event that has sub-events and explains what to do', async () => {
 		s.store.events.set('a', makeEvent({ id: 'a', timelineId: 't' }));
 		s.store.events.set('b', makeEvent({ id: 'b', timelineId: 't', attributes: [link('a')] }));
-		expect(await s.events.deletePreview('a')).toEqual({ ok: true, value: { linksRemoved: 1 } });
-		expect(await s.events.remove('a')).toEqual({ ok: true, value: true });
-		expect(s.store.events.get('b')?.attributes).toEqual([]);
+		s.store.events.set('c', makeEvent({ id: 'c', timelineId: 't', attributes: [link('a')] }));
+		expect(await s.events.remove('a')).toEqual({
+			ok: false,
+			error: {
+				kind: 'invalid',
+				message:
+					'This event has 2 sub-events. Delete them or give them a different Parent Event first.'
+			}
+		});
+		expect(s.store.events.size).toBe(3);
+	});
+
+	it('deletes a sub-event, then its former parent', async () => {
+		s.store.events.set('a', makeEvent({ id: 'a', timelineId: 't' }));
+		s.store.events.set('b', makeEvent({ id: 'b', timelineId: 't', attributes: [link('a')] }));
 		expect((await s.events.remove('a')).ok).toBe(false);
-		expect((await s.events.deletePreview('a')).ok).toBe(false);
+		expect(await s.events.remove('b')).toEqual({ ok: true, value: true });
+		expect(await s.events.remove('a')).toEqual({ ok: true, value: true });
+		expect((await s.events.remove('a')).ok).toBe(false);
 	});
 
 	it('lists events of a timeline', async () => {

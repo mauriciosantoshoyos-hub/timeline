@@ -1,6 +1,7 @@
 import type { Timeline } from '../domain/model';
 import { ok } from '../domain/result';
-import { countLinksTo, eventsOutsideRange, validateTimelineRange } from '../domain/rules';
+import { countChildrenOf } from '../domain/hierarchy';
+import { eventsOutsideRange, validateTimelineRange } from '../domain/rules';
 import { timelineInputSchema, type TimelineInput } from '../domain/schemas';
 import type { Clock, FileStore, IdGenerator, TimelineStore } from './deps';
 import { asInvalid, notFound, parseWith, type AppResult } from './errors';
@@ -16,7 +17,8 @@ export type UpdateOutcome =
 	| {
 			readonly status: 'confirm';
 			readonly eventsToDelete: readonly EventSummary[];
-			readonly linksRemoved: number;
+			/** Sub-events that stay but lose their Parent Event because it is deleted. */
+			readonly subEventsDetached: number;
 	  };
 
 const parseInput = (input: unknown): AppResult<TimelineInput> => {
@@ -36,7 +38,10 @@ export const makeTimelineService = ({ store, files, clock, newId }: Deps) => {
 		return ok(timeline);
 	};
 
-	/** Saves a new name or range. Shrinking past existing events needs `confirm` and deletes them. */
+	/**
+	 * Saves a new name or range. Shrinking past existing events needs `confirm` and deletes them;
+	 * their sub-events inside the new range stay as top-level events.
+	 */
 	const update = async (
 		id: string,
 		input: unknown,
@@ -54,7 +59,7 @@ export const makeTimelineService = ({ store, files, clock, newId }: Deps) => {
 			return ok({
 				status: 'confirm',
 				eventsToDelete,
-				linksRemoved: countLinksTo(events, outsideIds)
+				subEventsDetached: countChildrenOf(events, outsideIds)
 			});
 		}
 		const timeline: Timeline = { ...existing, ...parsed.value, updatedAt: clock.now() };

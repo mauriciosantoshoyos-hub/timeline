@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { DayRange, Timeline, TimelineEvent } from '../../domain/model';
-import { attributeSchema, dateSchema, durationSchema, styleSchema } from '../../domain/schemas';
+import { attributeSchema, dateSchema, styleSchema } from '../../domain/schemas';
 import type { eventAttributes, events, eventTags, timelines } from './schema';
 
 type TimelineRow = typeof timelines.$inferSelect;
@@ -49,7 +49,7 @@ export const toEvent = (row: EventRow, attrs: AttributeRow[], tags: TagRow[]): T
 		id: row.id,
 		timelineId: row.timelineId,
 		title: row.title,
-		date: parseColumn(
+		start: parseColumn(
 			dateSchema,
 			{
 				year: row.year,
@@ -57,16 +57,9 @@ export const toEvent = (row: EventRow, attrs: AttributeRow[], tags: TagRow[]): T
 				day: nullToUndefined(row.day),
 				precision: row.precision
 			},
-			`date of ${where}`
+			`start date of ${where}`
 		),
-		duration:
-			row.durationAmount === null
-				? null
-				: parseColumn(
-						durationSchema,
-						{ amount: row.durationAmount, unit: row.durationUnit },
-						`duration of ${where}`
-					),
+		end: parseJsonColumn(dateSchema, row.end, `end date of ${where}`),
 		summary: row.summary,
 		description: row.description,
 		tags: tags.map((t) => t.tag).sort(),
@@ -85,14 +78,13 @@ export const toEventRow = (e: TimelineEvent, span: DayRange, now: number): Event
 	id: e.id,
 	timelineId: e.timelineId,
 	title: e.title,
-	year: e.date.year,
-	month: e.date.month ?? null,
-	day: e.date.day ?? null,
-	precision: e.date.precision,
+	year: e.start.year,
+	month: e.start.month ?? null,
+	day: e.start.day ?? null,
+	precision: e.start.precision,
+	end: JSON.stringify(e.end),
 	startDay: span.startDay,
 	endDay: span.endDay,
-	durationAmount: e.duration?.amount ?? null,
-	durationUnit: e.duration?.unit ?? null,
 	summary: e.summary,
 	description: e.description,
 	style: JSON.stringify(e.style),

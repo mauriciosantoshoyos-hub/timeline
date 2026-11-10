@@ -1,15 +1,15 @@
+import { childrenOf, validateHierarchy } from '../domain/hierarchy';
 import type { Timeline, TimelineEvent } from '../domain/model';
 import { ok } from '../domain/result';
-import { countLinksTo, validateEventInRange, validateEventLinks } from '../domain/rules';
+import { validateEventInRange } from '../domain/rules';
 import { eventInputSchema, type EventInput } from '../domain/schemas';
 import type { Clock, FileStore, IdGenerator, TimelineStore } from './deps';
-import { deleteEventsChanges } from './eventChanges';
-import { asInvalid, notFound, parseWith, type AppResult } from './errors';
+import { asInvalid, invalid, notFound, parseWith, type AppResult } from './errors';
 import { removeUnusedUploads } from './uploads';
 
 type Deps = { store: TimelineStore; files: FileStore; clock: Clock; newId: IdGenerator };
 
-/** Checks the range and link rules for an event about to be saved in `timeline`. */
+/** Checks the range and sub-event rules for an event about to be saved in `timeline`. */
 const checkEvent = async (
 	store: TimelineStore,
 	timeline: Timeline,
@@ -17,10 +17,13 @@ const checkEvent = async (
 ): Promise<AppResult<TimelineEvent>> => {
 	const range = asInvalid(validateEventInRange(event, timeline));
 	if (!range.ok) return range;
-	const ids = new Set((await store.listEvents(timeline.id)).map((e) => e.id));
-	const links = asInvalid(validateEventLinks(event.id, event.attributes, ids));
-	return links.ok ? ok(event) : links;
+	const others = (await store.listEvents(timeline.id)).filter((e) => e.id !== event.id);
+	const hierarchy = asInvalid(validateHierarchy([...others, event]));
+	return hierarchy.ok ? ok(event) : hierarchy;
 };
+
+const subEventsBlockMessage = (count: number): string =>
+	`This event has ${count} sub-event${count === 1 ? '' : 's'}. Delete them or give them a different Parent Event first.`;
 
 export const makeEventService = ({ store, files, clock, newId }: Deps) => {
 	const touch = (timeline: Timeline): Timeline => ({ ...timeline, updatedAt: clock.now() });
@@ -56,7 +59,7 @@ export const makeEventService = ({ store, files, clock, newId }: Deps) => {
 		return saved;
 	};
 
-	/** Copies every field; links that pointed to the original keep pointing to it. */
+	/** Copies every field, including the Parent Event, so the copy is a sibling of the original. */
 	const duplicate = async (id: string): Promise<AppResult<TimelineEvent>> => {
 		const existing = await store.getEvent(id);
 		if (!existing) return notFound('Event');
@@ -65,23 +68,13 @@ export const makeEventService = ({ store, files, clock, newId }: Deps) => {
 		return save(timeline, { ...existing, id: newId(), attributes });
 	};
 
-	/** How many links would be removed by deleting the event. */
-	const deletePreview = async (id: string): Promise<AppResult<{ linksRemoved: number }>> => {
-		const existing = await store.getEvent(id);
-		if (!existing) return notFound('Event');
-		const events = await store.listEvents(existing.timelineId);
-		return ok({ linksRemoved: countLinksTo(events, new Set([id])) });
-	};
-
 	const remove = async (id: string): Promise<AppResult<true>> => {
 		const existing = await store.getEvent(id);
 		if (!existing) return notFound('Event');
 		const timeline = (await store.getTimeline(existing.timelineId)) as Timeline;
-		const events = await store.listEvents(timeline.id);
-		await store.commit({
-			...deleteEventsChanges(events, new Set([id])),
-			timelines: [touch(timeline)]
-		});
+		const subEvents = childrenOf(await store.listEvents(timeline.id), id).length;
+		if (subEvents) return invalid(subEventsBlockMessage(subEvents));
+		await store.commit({ deleteEventIds: [id], timelines: [touch(timeline)] });
 		await removeUnusedUploads({ store, files });
 		return ok(true);
 	};
@@ -91,7 +84,7 @@ export const makeEventService = ({ store, files, clock, newId }: Deps) => {
 			? ok(await store.listEvents(timelineId))
 			: notFound('Timeline');
 
-	return { create, update, duplicate, deletePreview, remove, list };
+	return { create, update, duplicate, remove, list };
 };
 
 export type EventService = ReturnType<typeof makeEventService>;

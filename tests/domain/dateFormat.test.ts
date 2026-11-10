@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	formatDate,
-	formatDuration,
+	formatElapsed,
 	formatTimestamp,
 	formatYear,
 	monthName,
@@ -26,9 +26,11 @@ describe('date formatting', () => {
 		expect(formatDate({ year: 5, precision: 'month' })).toBe('Jan 5 AD');
 	});
 
-	it('formats durations with singular and plural units', () => {
-		expect(formatDuration({ amount: 1, unit: 'years' })).toBe('1 year');
-		expect(formatDuration({ amount: 3, unit: 'days' })).toBe('3 days');
+	it('formats elapsed time with singular and plural units, leaving out zero parts', () => {
+		expect(formatElapsed({ years: 2, months: 3, days: 5 })).toBe('2 years, 3 months, 5 days');
+		expect(formatElapsed({ years: 1, months: 0, days: 1 })).toBe('1 year, 1 day');
+		expect(formatElapsed({ years: 0, months: 1, days: 0 })).toBe('1 month');
+		expect(formatElapsed({ years: 0, months: 0, days: 0 })).toBe('0 days');
 	});
 
 	it('names months', () => {

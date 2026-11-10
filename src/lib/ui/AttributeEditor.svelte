@@ -12,19 +12,20 @@
 
 	type Props = {
 		attributes: readonly Attribute[];
-		otherEvents: readonly TimelineEvent[];
+		/** Events that can be this event's Parent Event without breaking the sub-event rules. */
+		parentCandidates: readonly TimelineEvent[];
 		newId: () => string;
 		upload: (file: File) => Promise<string | null>;
 		onchange: (attributes: Attribute[]) => void;
 		onopen: (eventId: string) => void;
 	};
-	let { attributes, otherEvents, newId, upload, onchange, onopen }: Props = $props();
+	let { attributes, parentCandidates, newId, upload, onchange, onopen }: Props = $props();
 
-	// Local draft so an unfinished link (no event chosen yet) stays on screen without being saved.
+	// Local draft so an unfinished Parent Event (none chosen yet) stays on screen without being saved.
 	let draft = $state<Attribute[]>(untrack(() => [...attributes]));
 
 	const isComplete = (a: Attribute): boolean =>
-		a.type !== 'event_link' || otherEvents.some((e) => e.id === a.value);
+		a.type !== 'parent_event' || parentCandidates.some((e) => e.id === a.value);
 
 	const commit = (next: Attribute[]) => {
 		draft = next;
@@ -36,7 +37,7 @@
 		image: 'Image',
 		document: 'Document',
 		url: 'URL',
-		event_link: 'Link to event'
+		parent_event: 'Parent Event'
 	};
 
 	const update = (index: number, patch: Partial<Attribute>) =>
@@ -53,6 +54,12 @@
 		commit(next);
 	};
 
+	/** An event has at most one Parent Event, so the type is offered only on that attribute. */
+	const typesFor = (attr: Attribute): AttributeType[] => {
+		const parentTaken = draft.some((a) => a.type === 'parent_event' && a.id !== attr.id);
+		return ATTRIBUTE_TYPES.filter((t) => t !== 'parent_event' || !parentTaken);
+	};
+
 	const add = () => commit([...draft, { id: newId(), type: 'text', label: '', value: '' }]);
 
 	const onFile = async (index: number, e: Event) => {
@@ -65,7 +72,7 @@
 	const href = (value: string): string =>
 		isUploadRef(value) ? `/uploads/${uploadName(value)}` : value;
 	const isSafeUrl = (value: string): boolean => /^https?:\/\//i.test(value) || isUploadRef(value);
-	const eventTitle = (id: string): string => otherEvents.find((e) => e.id === id)?.title ?? '';
+	const eventTitle = (id: string): string => parentCandidates.find((e) => e.id === id)?.title ?? '';
 	const textValue = (e: Event): string => (e.currentTarget as HTMLInputElement).value;
 </script>
 
@@ -81,7 +88,7 @@
 						onchange={(e) =>
 							changeType(index, (e.currentTarget as HTMLSelectElement).value as AttributeType)}
 					>
-						{#each ATTRIBUTE_TYPES as type (type)}
+						{#each typesFor(attr) as type (type)}
 							<option value={type}>{TYPE_LABELS[type]}</option>
 						{/each}
 					</select>
@@ -167,18 +174,18 @@
 						>{/if}
 				{:else}
 					<select
-						aria-label="Linked event"
+						aria-label="Parent Event"
 						value={attr.value}
 						onchange={(e) => update(index, { value: (e.currentTarget as HTMLSelectElement).value })}
 					>
 						<option value="" disabled>Choose an event…</option>
-						{#each otherEvents as other (other.id)}
+						{#each parentCandidates as other (other.id)}
 							<option value={other.id}>{other.title}</option>
 						{/each}
 					</select>
 					{#if eventTitle(attr.value)}
 						<button type="button" class="link open" onclick={() => onopen(attr.value)}>
-							<Icon name="link" size="0.9em" /> Open “{eventTitle(attr.value)}”
+							<Icon name="link" size="0.9em" /> Open parent “{eventTitle(attr.value)}”
 						</button>
 					{/if}
 				{/if}
@@ -186,7 +193,7 @@
 		{/each}
 	</ol>
 {:else}
-	<p class="empty">Add notes, links, images, documents, or links to other events.</p>
+	<p class="empty">Add notes, links, images, documents, or a Parent Event.</p>
 {/if}
 <button type="button" class="add" onclick={add}
 	><Icon name="plus" strokeWidth={2.2} /> Add attribute</button

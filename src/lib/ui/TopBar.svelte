@@ -163,7 +163,7 @@
 								>
 									<span class="dot" style:background={match.style.fillColor}></span>
 									<span class="r-title">{match.title}</span>
-									<span class="r-date">{formatDate(match.date)}</span>
+									<span class="r-date">{formatDate(match.start)}</span>
 								</button>
 							</li>
 						{:else}

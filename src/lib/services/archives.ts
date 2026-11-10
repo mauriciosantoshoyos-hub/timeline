@@ -12,6 +12,9 @@ import type { ArchiveCodec, Clock, FileStore, IdGenerator, TimelineStore } from 
 import { asInvalid, invalid, notFound, type AppResult } from './errors';
 import { storedUploadName } from './uploads';
 
+/** The new timeline, plus anything changed while upgrading an archive from an older version. */
+export type ImportedTimeline = { readonly timeline: Timeline; readonly notes: readonly string[] };
+
 type Deps = {
 	store: TimelineStore;
 	files: FileStore;
@@ -72,18 +75,18 @@ export const makeArchiveService = ({ store, files, codec, clock, newId }: Deps) 
 		const uploads = filesInArchive(entries.value.files);
 		const json = parseJson(entries.value.json);
 		if (!json.ok) return json;
-		const doc = asInvalid(parseArchiveDocument(json.value, new Set(uploads.keys())));
-		return doc.ok ? ok({ doc: doc.value, uploads }) : doc;
+		const parsed = asInvalid(parseArchiveDocument(json.value, new Set(uploads.keys())));
+		return parsed.ok ? ok({ ...parsed.value, uploads }) : parsed;
 	};
 
 	/** Validates the whole archive before saving anything, then creates a new timeline. */
 	const importArchive = async (
 		bytes: Uint8Array,
 		rename?: (name: string) => string
-	): Promise<AppResult<Timeline>> => {
+	): Promise<AppResult<ImportedTimeline>> => {
 		const read = readArchive(bytes);
 		if (!read.ok) return read;
-		const { doc, uploads } = read.value;
+		const { doc, notes, uploads } = read.value;
 		const eventIds = new Map(doc.events.map((e) => [e.id, newId()]));
 		const uploadNames = new Map(archiveUploads(doc).map((n) => [n, storedUploadName(newId(), n)]));
 		for (const [oldName, newName] of uploadNames) await files.write(newName, uploads.get(oldName)!);
@@ -103,7 +106,7 @@ export const makeArchiveService = ({ store, files, codec, clock, newId }: Deps) 
 			newId
 		);
 		await store.commit({ timelines: [timeline], events });
-		return ok(timeline);
+		return ok({ timeline, notes });
 	};
 
 	return { exportTimeline, importArchive };

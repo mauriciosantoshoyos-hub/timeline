@@ -1,11 +1,11 @@
 <script lang="ts">
-	import { formatDate, formatDuration } from '../domain/dateFormat';
-	import { compareDates, fromDayNumber, type TimelineDate } from '../domain/dates';
-	import { draggedDate } from '../domain/drag';
+	import { formatDate } from '../domain/dateFormat';
+	import { fromDayNumber } from '../domain/dates';
 	import { inView, layoutEvents, rowCount, type PlacedEvent } from '../domain/layout';
 	import { eventSpan } from '../domain/model';
 	import { approxStepDays, chooseStep, stepPrecision, ticks } from '../domain/ticks';
-	import { clampViewport, panBy, pixelsPerDay, xToDay, zoomAt } from '../domain/viewport';
+	import { clampViewport, panBy, xToDay, zoomAt } from '../domain/viewport';
+	import { describeWhen } from '../domain/when';
 	import type { AppState } from './appState.svelte';
 	import EventMarker from './EventMarker.svelte';
 	import Icon from './Icon.svelte';
@@ -21,31 +21,20 @@
 	const MIN_ROWS = 4;
 	const ZOOM_SPEED = 0.0015;
 	const BUTTON_ZOOM = 1.6;
-	const DRAG_THRESHOLD_PX = 3;
 
 	let measure = $state(makeCanvasMeasurer());
 	let stage = $state<HTMLDivElement | undefined>();
 	let clientWidth = $state(0);
 	let clientHeight = $state(0);
 	type Hover = { id: string; x: number; y: number };
-	type Drag = { id: string; startX: number; moved: boolean; date: TimelineDate | null };
 	let hover = $state<Hover | null>(null);
-	let drag = $state<Drag | null>(null);
 	let pan = $state<{ lastX: number } | null>(null);
 	let scrubbing = $state(false);
 
 	const viewport = $derived(app.state.viewport);
 	const matchIds = $derived(new Set(app.searchMatches.map((e) => e.id)));
 	const searching = $derived(app.state.query.trim() !== '');
-	const dragPreview = $derived(drag?.date ? { id: drag.id, date: drag.date } : null);
-	const shown = $derived(
-		dragPreview
-			? app.visibleEvents.map((e) =>
-					e.id === dragPreview.id ? { ...e, date: dragPreview.date } : e
-				)
-			: app.visibleEvents
-	);
-	const placed = $derived(viewport ? layoutEvents(shown, viewport, measure) : []);
+	const placed = $derived(viewport ? layoutEvents(app.visibleEvents, viewport, measure) : []);
 	const visible = $derived(viewport ? inView(placed, viewport.width) : []);
 	const tickList = $derived(viewport ? ticks(viewport) : []);
 	const stepDays = $derived(viewport ? approxStepDays(chooseStep(viewport)) : 1);
@@ -155,12 +144,12 @@
 		(e.currentTarget as Element).setPointerCapture?.(e.pointerId);
 	};
 
+	// Events can't be dragged: their dates are the only way to move them. A press selects.
 	const onEventDown = (placedEvent: PlacedEvent, e: PointerEvent) => {
 		if (e.button !== 0) return;
 		e.stopPropagation();
 		hover = null;
-		drag = { id: placedEvent.event.id, startX: e.clientX, moved: false, date: null };
-		stage?.setPointerCapture?.(e.pointerId);
+		app.state.selectedId = placedEvent.event.id;
 	};
 
 	const onpointermove = (e: PointerEvent) => {
@@ -168,27 +157,10 @@
 			app.state.viewport = panBy(viewport, (e.clientX - pan.lastX) / scale, app.bounds);
 			pan = { lastX: e.clientX };
 		}
-		if (drag && viewport && app.current) updateDrag(e.clientX);
-	};
-
-	const updateDrag = (clientX: number) => {
-		const event = app.state.events.find((ev) => ev.id === drag?.id);
-		if (!drag || !event || !viewport || !app.current) return;
-		const dx = clientX - drag.startX;
-		if (!drag.moved && Math.abs(dx) < DRAG_THRESHOLD_PX) return;
-		const date = draggedDate(event, dx / scale / pixelsPerDay(viewport), app.current);
-		drag = { ...drag, moved: true, date: date ?? drag.date };
 	};
 
 	const onpointerup = () => {
 		pan = null;
-		if (!drag) return;
-		const { id, moved, date } = drag;
-		drag = null;
-		const event = app.state.events.find((e) => e.id === id);
-		if (!event) return;
-		if (!moved) app.state.selectedId = id;
-		else if (date && compareDates(date, event.date) !== 0) void app.moveEvent(event.id, date);
 	};
 
 	const ondblclick = (e: MouseEvent) => {
@@ -212,7 +184,7 @@
 
 	const onhover = (id: string, hovering: boolean, e: PointerEvent | FocusEvent) => {
 		if (!hovering) return void (hover = hover?.id === id ? null : hover);
-		if (drag || pan) return;
+		if (pan) return;
 		const target = e.currentTarget as SVGGElement;
 		const mark = target.querySelector('.mark') ?? target;
 		const box = mark.getBoundingClientRect();
@@ -254,7 +226,6 @@
 				height={height * scale}
 				viewBox="0 0 {viewport.width} {height}"
 				class:panning={pan !== null}
-				class:dragging={drag?.moved}
 			>
 				<rect
 					role="presentation"
@@ -296,7 +267,6 @@
 						selected={p.event.id === app.state.selectedId}
 						highlighted={matchIds.has(p.event.id)}
 						dimmed={searching && !matchIds.has(p.event.id)}
-						dragging={drag?.moved === true && drag.id === p.event.id}
 						onpointerdown={(e) => onEventDown(p, e)}
 						onkeydown={(e) => onEventKey(p.event.id, e)}
 						onhover={(h, e) => onhover(p.event.id, h, e)}
@@ -304,7 +274,7 @@
 				{/each}
 			</svg>
 		{/if}
-		{#if hover && hovered && !drag}
+		{#if hover && hovered}
 			<div
 				class="tooltip"
 				role="tooltip"
@@ -316,9 +286,7 @@
 					{hovered.title}
 				</div>
 				<div class="tt-when">
-					{formatDate(hovered.date)}{hovered.duration?.amount
-						? ` · ${formatDuration(hovered.duration)}`
-						: ''}
+					{describeWhen(hovered)}
 				</div>
 				{#if hovered.summary}<div class="tt-summary">{hovered.summary}</div>{/if}
 				{#if hovered.tags.length}
@@ -329,13 +297,6 @@
 			</div>
 		{/if}
 	</div>
-
-	{#if drag?.date}
-		<div class="drag-date" aria-live="polite">
-			<Icon name="calendar" size="0.95em" />
-			{formatDate(drag.date)}
-		</div>
-	{/if}
 
 	{#if app.state.events.length === 0}
 		<div class="empty">
@@ -444,8 +405,7 @@
 		display: block;
 		cursor: grab;
 	}
-	svg.panning,
-	svg.dragging {
+	svg.panning {
 		cursor: grabbing;
 	}
 	.background {
@@ -536,26 +496,6 @@
 			opacity: 0;
 			transform: translateY(-2px);
 		}
-	}
-
-	.drag-date {
-		position: absolute;
-		top: 0.55rem;
-		left: 50%;
-		transform: translateX(-50%);
-		display: flex;
-		align-items: center;
-		gap: 0.4rem;
-		padding: 0.3rem 0.7rem;
-		background: var(--accent);
-		color: var(--accent-ink);
-		border-radius: 999px;
-		font-size: 0.8125rem;
-		font-weight: 650;
-		font-variant-numeric: tabular-nums;
-		box-shadow: var(--shadow);
-		pointer-events: none;
-		z-index: 7;
 	}
 
 	.empty {

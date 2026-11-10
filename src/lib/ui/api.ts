@@ -1,3 +1,4 @@
+import type { ImportedTimeline } from '../services/archives';
 import type { BackupListItem } from '../services/backups';
 import type { UpdateOutcome } from '../services/timelines';
 import type { PdfOptions } from '../services/pdfExport';
@@ -55,8 +56,6 @@ export const makeApi = (fetcher: Fetch) => {
 		updateEvent: (id: string, input: EventInput) =>
 			send<TimelineEvent>('PUT', `/api/events/${id}`, input),
 		deleteEvent: (id: string) => send<true>('DELETE', `/api/events/${id}`),
-		deletePreview: (id: string) =>
-			call<{ linksRemoved: number }>(`/api/events/${id}/delete-preview`),
 		duplicateEvent: (id: string) => send<TimelineEvent>('POST', `/api/events/${id}/duplicate`),
 		exportArchive: (timelineId: string) => download(`/api/timelines/${timelineId}/export`),
 		exportPdf: (timelineId: string, options: PdfOptions) =>
@@ -65,11 +64,12 @@ export const makeApi = (fetcher: Fetch) => {
 				headers: { 'content-type': 'application/json' },
 				body: JSON.stringify(options)
 			}),
-		importArchive: (file: Blob) => call<Timeline>('/api/import', { method: 'POST', body: file }),
+		importArchive: (file: Blob) =>
+			call<ImportedTimeline>('/api/import', { method: 'POST', body: file }),
 		listBackups: () => call<BackupListItem[]>('/api/backups'),
 		runBackups: () => send<{ saved: number }>('POST', '/api/backups'),
 		restoreBackup: (fileName: string) =>
-			send<Timeline>('POST', '/api/backups/restore', { fileName }),
+			send<ImportedTimeline>('POST', '/api/backups/restore', { fileName }),
 		upload: (file: File) =>
 			call<{ ref: string }>(`/api/uploads?name=${encodeURIComponent(file.name)}`, {
 				method: 'POST',

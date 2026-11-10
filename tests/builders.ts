@@ -1,7 +1,17 @@
-import { DEFAULT_STYLE, type Timeline, type TimelineEvent } from '../src/lib/domain/model';
+import {
+	DEFAULT_STYLE,
+	type Attribute,
+	type Timeline,
+	type TimelineEvent
+} from '../src/lib/domain/model';
 import type { TimelineDate } from '../src/lib/domain/dates';
 
 export const year = (y: number): TimelineDate => ({ year: y, precision: 'year' });
+export const month = (y: number, m: number): TimelineDate => ({
+	year: y,
+	month: m,
+	precision: 'month'
+});
 export const day = (y: number, m: number, d: number): TimelineDate => ({
 	year: y,
 	month: m,
@@ -19,12 +29,13 @@ export const makeTimeline = (overrides: Partial<Timeline> = {}): Timeline => ({
 	...overrides
 });
 
+/** A single-moment event in 100 AD unless overridden. */
 export const makeEvent = (overrides: Partial<TimelineEvent> = {}): TimelineEvent => ({
 	id: 'ev-1',
 	timelineId: 'tl-1',
 	title: 'Event',
-	date: year(100),
-	duration: null,
+	start: year(100),
+	end: overrides.start ?? year(100),
 	summary: '',
 	description: '',
 	tags: [],
@@ -33,11 +44,19 @@ export const makeEvent = (overrides: Partial<TimelineEvent> = {}): TimelineEvent
 	...overrides
 });
 
+/** A Parent Event attribute pointing at `parentId`. */
+export const parentAttr = (parentId: string, id = `parent-of-${parentId}`): Attribute => ({
+	id,
+	type: 'parent_event',
+	label: '',
+	value: parentId
+});
+
 /** Event input as the API receives it (no id or timelineId). */
 export const eventInput = (overrides: Record<string, unknown> = {}) => ({
 	title: 'Event',
-	date: year(100),
-	duration: null,
+	start: year(100),
+	end: overrides.start ?? year(100),
 	summary: '',
 	description: '',
 	tags: [],

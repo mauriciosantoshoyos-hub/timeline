@@ -6,7 +6,7 @@ import {
 	type BackupInfo
 } from '../domain/backups';
 import type { Timeline } from '../domain/model';
-import type { ArchiveService } from './archives';
+import type { ArchiveService, ImportedTimeline } from './archives';
 import type { BackupFiles, Clock, TimelineStore } from './deps';
 import { notFound, type AppResult } from './errors';
 
@@ -56,7 +56,7 @@ export const makeBackupService = ({ store, backups, archives, clock, keep, log }
 	};
 
 	/** Restores a backup as a new timeline so nothing is overwritten. */
-	const restore = async (fileName: string): Promise<AppResult<Timeline>> => {
+	const restore = async (fileName: string): Promise<AppResult<ImportedTimeline>> => {
 		const info = (await backups.list()).find((b) => b.fileName === fileName);
 		const bytes = info ? await backups.read(fileName) : null;
 		if (!info || !bytes) return notFound('Backup');

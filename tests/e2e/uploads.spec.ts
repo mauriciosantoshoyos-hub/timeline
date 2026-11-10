@@ -106,7 +106,9 @@ for (const size of [MIB, REQUEST_LIMIT]) {
 	}) => {
 		const response = await uploads.post('/api/import', { data: Buffer.from(archiveOfSize(size)) });
 		expect(response.status(), await response.text()).toBe(201);
-		const { id } = await response.json();
+		const {
+			timeline: { id }
+		} = await response.json();
 		const result = await uploads.get(`/api/timelines/${id}/events`);
 		const events: { attributes: { value: string }[] }[] = await result.json();
 		expect(events).toHaveLength(1);

@@ -1,7 +1,8 @@
 <script lang="ts">
 	import type { PlacedEvent } from '../domain/layout';
-	import { BAR_LABEL_PADDING, LABEL_GAP, MARKER_SIZE } from '../domain/layout';
+	import { BAR_LABEL_PADDING, LABEL_GAP, LINK_ICON_WIDTH, MARKER_SIZE } from '../domain/layout';
 	import { cssFont, labelColor } from './fonts';
+	import { ICONS } from './icons';
 
 	type Props = {
 		placed: PlacedEvent;
@@ -10,7 +11,6 @@
 		selected: boolean;
 		highlighted: boolean;
 		dimmed: boolean;
-		dragging?: boolean;
 		onpointerdown: (e: PointerEvent) => void;
 		onkeydown: (e: KeyboardEvent) => void;
 		onhover: (hovering: boolean, e: PointerEvent | FocusEvent) => void;
@@ -22,7 +22,6 @@
 		selected,
 		highlighted,
 		dimmed,
-		dragging = false,
 		onpointerdown,
 		onkeydown,
 		onhover
@@ -41,6 +40,11 @@
 				? placed.x - half - 5
 				: placed.x + half + 5
 	);
+	const LINK_ICON_SIZE = 11;
+	// A sub-event's label starts with a link icon; a label drawn leftwards ends with it instead.
+	const iconSpace = $derived(placed.isSubEvent ? LINK_ICON_WIDTH : 0);
+	const textX = $derived(flip ? labelX - iconSpace : labelX + iconSpace);
+	const iconX = $derived(flip ? labelX - LINK_ICON_SIZE : labelX);
 	const fill = $derived(event.style.fillColor);
 	const ink = $derived(labelColor(event.style.textColor));
 	const font = $derived(cssFont(event.style.font));
@@ -54,7 +58,6 @@
 	class:selected
 	class:highlighted
 	class:dimmed
-	class:dragging
 	role="button"
 	tabindex="0"
 	aria-label={event.title}
@@ -119,8 +122,23 @@
 			/>
 		{/if}
 	</g>
+	{#if placed.isSubEvent}
+		<svg
+			class="sub-link"
+			data-testid="sub-event-link"
+			x={iconX}
+			y={y - LINK_ICON_SIZE / 2}
+			width={LINK_ICON_SIZE}
+			height={LINK_ICON_SIZE}
+			viewBox="0 0 24 24"
+			style:color={ink}
+			aria-hidden="true"
+		>
+			{#each ICONS.link as shape, i (i)}<path d={shape.d} />{/each}
+		</svg>
+	{/if}
 	<text
-		x={labelX}
+		x={textX}
 		y={y + 4.3}
 		text-anchor={flip ? 'end' : 'start'}
 		class:on-bar={isBar && placed.labelInside}
@@ -131,12 +149,17 @@
 
 <style>
 	.event {
-		cursor: grab;
+		cursor: pointer;
 		outline: none;
 		transition: opacity 150ms var(--ease);
 	}
-	.event.dragging {
-		cursor: grabbing;
+	.sub-link {
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 2.4;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+		pointer-events: none;
 	}
 	.stem {
 		stroke: var(--line-strong);
@@ -218,9 +241,5 @@
 	}
 	.dimmed {
 		opacity: 0.22;
-	}
-	.dragging .mark,
-	.dragging text {
-		opacity: 0.9;
 	}
 </style>

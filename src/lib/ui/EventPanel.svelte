@@ -1,5 +1,11 @@
 <script lang="ts">
-	import type { DurationUnit } from '../domain/dates';
+	import {
+		canHaveChildren,
+		childrenOf,
+		outsideParentWarning,
+		parentCandidates,
+		parentIdOf
+	} from '../domain/hierarchy';
 	import {
 		DEFAULT_STYLE,
 		SHAPES,
@@ -10,11 +16,14 @@
 	import type { AppState } from './appState.svelte';
 	import AttributeEditor from './AttributeEditor.svelte';
 	import ConfirmDialog from './ConfirmDialog.svelte';
-	import DateInput from './DateInput.svelte';
-	import { formatDate, formatDuration } from '../domain/dateFormat';
+	import { describeWhen } from '../domain/when';
+	import EventWhen from './EventWhen.svelte';
 	import { EVENT_FONTS, FONT_LABELS, SWATCHES, labelColor } from './fonts';
 	import Icon from './Icon.svelte';
 	import Markdown from './Markdown.svelte';
+	import PanelSection from './PanelSection.svelte';
+	import { browserStorage, createSectionState } from './sectionState.svelte';
+	import SubEvents from './SubEvents.svelte';
 
 	type Props = { app: AppState; event: TimelineEvent; newId: () => string };
 	let { app, event, newId }: Props = $props();
@@ -29,9 +38,14 @@
 	// Bumped after a rejected save so inputs re-render with the stored values.
 	let revision = $state(0);
 	let editingDescription = $state(false);
-	let confirmDelete = $state<{ linksRemoved: number } | null>(null);
+	let confirmDelete = $state(false);
+	const sections = createSectionState(browserStorage());
 
-	const otherEvents = $derived(app.state.events.filter((e) => e.id !== event.id));
+	const events = $derived(app.state.events);
+	const candidates = $derived(parentCandidates(events, event));
+	const subEvents = $derived(childrenOf(events, event.id));
+	const parent = $derived(events.find((e) => e.id === parentIdOf(event)));
+	const parentWarning = $derived(parent ? outsideParentWarning(event, parent) : null);
 
 	const save = async (patch: Partial<TimelineEvent>) => {
 		if (!(await app.saveEvent(event.id, patch))) revision += 1;
@@ -45,9 +59,6 @@
 			.map((t) => t.trim())
 			.filter(Boolean);
 
-	const saveDuration = (amount: number, unit: DurationUnit) =>
-		save({ duration: amount > 0 ? { amount: Math.round(amount), unit } : null });
-
 	const upload = async (file: File): Promise<string | null> => {
 		const result = await app.api.upload(file);
 		if (result.ok) return result.value.ref;
@@ -55,10 +66,13 @@
 		return null;
 	};
 
-	const askDelete = async () => {
-		const preview = await app.api.deletePreview(event.id);
-		if (preview.ok) confirmDelete = preview.value;
-		else app.fail(preview.error);
+	/** A parent can't be deleted; the service refuses too, but explaining up front saves a step. */
+	const askDelete = () => {
+		if (!subEvents.length) return (confirmDelete = true);
+		const count = `${subEvents.length} sub-event${subEvents.length === 1 ? '' : 's'}`;
+		app.fail(
+			`“${event.title}” has ${count}. Delete them or give them a different Parent Event first.`
+		);
 	};
 
 	const removeTag = (tag: string) => save({ tags: event.tags.filter((t) => t !== tag) });
@@ -119,46 +133,15 @@
 					onchange={(e) => save({ title: textValue(e).replace(/\s*\n\s*/g, ' ') })}></textarea>
 				<p class="when">
 					<Icon name="calendar" size="0.95em" />
-					{formatDate(event.date)}{event.duration?.amount
-						? ` · ${formatDuration(event.duration)}`
-						: ''}
+					{describeWhen(event)}
 				</p>
 			</div>
 
-			<section>
-				<h3 class="eyebrow">When</h3>
-				<div class="field">
-					<span class="label">Date</span>
-					<DateInput label="Event date" value={event.date} onchange={(date) => save({ date })} />
-				</div>
-				<div class="field">
-					<span class="label">Duration</span>
-					<div class="inline">
-						<input
-							aria-label="Duration amount"
-							type="number"
-							min="0"
-							value={event.duration?.amount ?? 0}
-							onkeydown={onEnter}
-							onchange={(e) => saveDuration(Number(textValue(e)), event.duration?.unit ?? 'years')}
-						/>
-						<select
-							aria-label="Duration unit"
-							value={event.duration?.unit ?? 'years'}
-							onchange={(e) =>
-								saveDuration(event.duration?.amount ?? 0, textValue(e) as DurationUnit)}
-						>
-							<option value="days">days</option>
-							<option value="months">months</option>
-							<option value="years">years</option>
-						</select>
-						<span class="hint">{event.duration?.amount ? '' : 'A single point in time'}</span>
-					</div>
-				</div>
-			</section>
+			<PanelSection id="when" title="When" {sections}>
+				<EventWhen {event} warning={parentWarning} onchange={(dates) => save(dates)} />
+			</PanelSection>
 
-			<section>
-				<h3 class="eyebrow">Details</h3>
+			<PanelSection id="details" title="Details" {sections}>
 				<label class="field">
 					<span class="label">Summary</span>
 					<input
@@ -222,10 +205,9 @@
 						/>
 					</div>
 				</div>
-			</section>
+			</PanelSection>
 
-			<section>
-				<h3 class="eyebrow">Appearance</h3>
+			<PanelSection id="appearance" title="Appearance" {sections}>
 				<div class="field">
 					<span class="label">Marker</span>
 					<div class="shapes" role="radiogroup" aria-label="Shape">
@@ -301,19 +283,27 @@
 						</span>
 					</label>
 				</div>
-			</section>
+			</PanelSection>
 
-			<section>
-				<h3 class="eyebrow">Attributes</h3>
+			<PanelSection id="attributes" title="Attributes" {sections}>
 				<AttributeEditor
 					attributes={event.attributes}
-					{otherEvents}
+					parentCandidates={candidates}
 					{newId}
 					{upload}
 					onchange={(attributes: Attribute[]) => save({ attributes })}
 					onopen={(id) => app.openEvent(id)}
 				/>
-			</section>
+			</PanelSection>
+
+			<PanelSection id="sub-events" title="Sub-events" {sections}>
+				<SubEvents
+					{subEvents}
+					canCreate={canHaveChildren(event.id, events)}
+					oncreate={() => app.createSubEvent(event, newId())}
+					onopen={(id) => app.openEvent(id)}
+				/>
+			</PanelSection>
 		{/key}
 	</div>
 
@@ -326,21 +316,15 @@
 		</button>
 	</footer>
 	<ConfirmDialog
-		open={confirmDelete !== null}
+		open={confirmDelete}
 		title="Delete “{event.title}”?"
 		onconfirm={() => {
-			confirmDelete = null;
+			confirmDelete = false;
 			void app.deleteEvent(event.id);
 		}}
-		oncancel={() => (confirmDelete = null)}
+		oncancel={() => (confirmDelete = false)}
 	>
 		<p>This cannot be undone.</p>
-		{#if confirmDelete?.linksRemoved}
-			<p>
-				{confirmDelete.linksRemoved} link{confirmDelete.linksRemoved === 1 ? '' : 's'} from other events
-				will be removed.
-			</p>
-		{/if}
 	</ConfirmDialog>
 </aside>
 
@@ -412,15 +396,6 @@
 		color: var(--muted);
 		font-variant-numeric: tabular-nums;
 	}
-	section {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr);
-		gap: 0.75rem;
-	}
-	section + section {
-		padding-top: 1.25rem;
-		border-top: 1px solid var(--line);
-	}
 	.field {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
@@ -444,17 +419,6 @@
 	.field > select,
 	.field > textarea {
 		width: 100%;
-	}
-	.inline {
-		display: flex;
-		align-items: center;
-		gap: 0.4rem;
-	}
-	.inline input {
-		width: 5rem;
-	}
-	.inline select {
-		width: 6.5rem;
 	}
 	.hint {
 		font-size: 0.75rem;

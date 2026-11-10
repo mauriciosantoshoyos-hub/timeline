@@ -42,7 +42,7 @@ const byTitle = (a: TimelineEvent, b: TimelineEvent): number =>
 	a.title.localeCompare(b.title, undefined, { sensitivity: 'base' });
 
 const byDate = (a: TimelineEvent, b: TimelineEvent): number =>
-	compareDates(a.date, b.date) || byTitle(a, b);
+	compareDates(a.start, b.start) || byTitle(a, b);
 
 export const sortEvents = <E extends TimelineEvent>(
 	events: readonly E[],

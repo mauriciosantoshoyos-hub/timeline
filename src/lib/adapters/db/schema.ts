@@ -22,10 +22,12 @@ export const events = sqliteTable(
 		month: integer('month'),
 		day: integer('day'),
 		precision: text('precision').notNull(),
+		/** JSON-encoded TimelineDate: the last period the event covers, inclusive. */
+		// Empty only between the 0001 migration and the legacy upgrade that fills it in.
+		end: text('end').notNull().default(''),
 		startDay: integer('start_day').notNull(),
+		/** The day after the event's last day, so start_day..end_day is half-open. */
 		endDay: integer('end_day').notNull(),
-		durationAmount: integer('duration_amount'),
-		durationUnit: text('duration_unit'),
 		summary: text('summary').notNull(),
 		description: text('description').notNull(),
 		/** JSON-encoded EventStyle. */

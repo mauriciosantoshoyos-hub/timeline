@@ -21,12 +21,13 @@ import { readAuthConfig } from './authConfig';
 
 /** The only place that knows the concrete implementations. */
 export const createApp = async (config: Config) => {
-	const { db } = await openDatabase(config.databaseUrl, resolve('drizzle'));
+	const { db, upgradeNotes } = await openDatabase(config.databaseUrl, resolve('drizzle'));
 	const clock = systemClock;
 	const newId = randomIds;
 	const store = makeDbStore(db, clock.now);
 	const files = makeFileStore(config.uploadsDir);
 	const log = (message: string) => console.error(`[timeline] ${message}`);
+	for (const note of upgradeNotes) log(`Database upgrade: ${note}`);
 	const archives = makeArchiveService({ store, files, codec: makeZipCodec(), clock, newId });
 	const backups = makeBackupService({
 		store,

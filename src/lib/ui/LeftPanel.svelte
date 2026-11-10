@@ -2,6 +2,7 @@
 	import { formatDate, formatTimestamp } from '../domain/dateFormat';
 	import type { Timeline } from '../domain/model';
 	import type { TimelineInput } from '../domain/schemas';
+	import type { ImportedTimeline } from '../services/archives';
 	import type { BackupListItem } from '../services/backups';
 	import type { EventSummary } from '../services/timelines';
 	import { saveBlob } from './api';
@@ -19,7 +20,7 @@
 	};
 
 	let editing = $state<Timeline | null>(null);
-	type Shrink = { input: TimelineInput; events: readonly EventSummary[]; links: number };
+	type Shrink = { input: TimelineInput; events: readonly EventSummary[]; detached: number };
 	let shrink = $state<Shrink | null>(null);
 	let deleting = $state<Timeline | null>(null);
 	let backups = $state<BackupListItem[] | null>(null);
@@ -43,7 +44,11 @@
 		const result = await app.api.updateTimeline(id, input, confirm);
 		if (!result.ok) return app.fail(result.error);
 		if (result.value.status === 'confirm') {
-			shrink = { input, events: result.value.eventsToDelete, links: result.value.linksRemoved };
+			shrink = {
+				input,
+				events: result.value.eventsToDelete,
+				detached: result.value.subEventsDetached
+			};
 			return;
 		}
 		shrink = null;
@@ -92,9 +97,13 @@
 			const result = await app.api.importArchive(file);
 			if (!result.ok) return app.fail(result.error);
 			await app.loadTimelines();
-			await app.selectTimeline(result.value.id);
-			app.state.notice = `Imported “${result.value.name}”.`;
+			await app.selectTimeline(result.value.timeline.id);
+			app.state.notice = importNotice(`Imported “${result.value.timeline.name}”.`, result.value);
 		});
+
+	/** Upgrading an older archive can drop event links; say so rather than lose them silently. */
+	const importNotice = (done: string, imported: ImportedTimeline): string =>
+		[done, ...imported.notes].join(' ');
 
 	const loadBackups = async () => {
 		const result = await app.api.listBackups();
@@ -117,8 +126,8 @@
 			const result = await app.api.restoreBackup(b.fileName);
 			if (!result.ok) return app.fail(result.error);
 			await app.loadTimelines();
-			await app.selectTimeline(result.value.id);
-			app.state.notice = `Restored as “${result.value.name}”.`;
+			await app.selectTimeline(result.value.timeline.id);
+			app.state.notice = importNotice(`Restored as “${result.value.timeline.name}”.`, result.value);
 		});
 
 	const fileName = (name: string, ext: string) =>
@@ -279,8 +288,8 @@
 	<ul class="shrink-list">
 		{#each shrink?.events ?? [] as e (e.id)}<li>{e.title}</li>{/each}
 	</ul>
-	{#if shrink?.links}<p>
-			{shrink.links} link(s) to them from other events will also be removed.
+	{#if shrink?.detached}<p>
+			{shrink.detached} of their sub-event(s) stay and become top-level events.
 		</p>{/if}
 </ConfirmDialog>
 

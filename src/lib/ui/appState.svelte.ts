@@ -18,8 +18,8 @@ export const NEW_EVENT_TITLE = 'New event';
 
 export const toInput = (event: TimelineEvent): EventInput => ({
 	title: event.title,
-	date: event.date,
-	duration: event.duration,
+	start: event.start,
+	end: event.end,
 	summary: event.summary,
 	description: event.description,
 	tags: [...event.tags],
@@ -27,15 +27,21 @@ export const toInput = (event: TimelineEvent): EventInput => ({
 	attributes: [...event.attributes]
 });
 
-export const newEventInput = (date: TimelineDate): EventInput => ({
+/** A single-moment event at `date`, optionally as a sub-event of `parentId`. */
+export const newEventInput = (
+	date: TimelineDate,
+	parent: { readonly parentId: string; readonly attributeId: string } | null = null
+): EventInput => ({
 	title: NEW_EVENT_TITLE,
-	date,
-	duration: null,
+	start: date,
+	end: date,
 	summary: '',
 	description: '',
 	tags: [],
 	style: DEFAULT_STYLE,
-	attributes: []
+	attributes: parent
+		? [{ id: parent.attributeId, type: 'parent_event', label: '', value: parent.parentId }]
+		: []
 });
 
 /** UI state and the actions that change it. Business rules stay in the domain and on the server. */
@@ -124,13 +130,19 @@ export const createAppState = (api: Api) => {
 		await loadTimelines();
 	};
 
-	const addEvent = async (date: TimelineDate) => {
+	const createEvent = async (input: EventInput) => {
 		if (!state.currentId) return;
-		const result = await api.createEvent(state.currentId, newEventInput(date));
+		const result = await api.createEvent(state.currentId, input);
 		if (!result.ok) return fail(result.error);
 		state.events = [...state.events, result.value];
 		state.selectedId = result.value.id;
 	};
+
+	const addEvent = (date: TimelineDate) => createEvent(newEventInput(date));
+
+	/** Creates a sub-event on its parent's start date and opens it. */
+	const createSubEvent = (parent: TimelineEvent, attributeId: string) =>
+		createEvent(newEventInput(parent.start, { parentId: parent.id, attributeId }));
 
 	/** Adds an event at the centre of the visible range with the given precision. */
 	const addEventAtCenter = (precision: Precision) => {
@@ -148,8 +160,6 @@ export const createAppState = (api: Api) => {
 	/** Shows an edit at once and saves it; a rejected edit is reverted. */
 	const saveEvent = (id: string, patch: Partial<TimelineEvent>): Promise<boolean> =>
 		saver.update(id, patch);
-
-	const moveEvent = (id: string, date: TimelineDate) => saver.update(id, { date });
 
 	const deleteEvent = async (id: string) => {
 		const result = await api.deleteEvent(id);
@@ -220,7 +230,7 @@ export const createAppState = (api: Api) => {
 		addEvent,
 		addEventAtCenter,
 		saveEvent,
-		moveEvent,
+		createSubEvent,
 		deleteEvent,
 		duplicateEvent,
 		openEvent

@@ -3,41 +3,42 @@ import { civilToDays } from '../../src/lib/domain/dates';
 import {
 	eventSpan,
 	eventUploads,
-	hasDuration,
+	isDatedWithin,
+	isMoment,
 	isUploadRef,
-	isWithin,
 	timelineSpan,
 	toUploadRef,
 	uploadName
 } from '../../src/lib/domain/model';
 import {
-	countLinksTo,
 	eventsOutsideRange,
 	isEventInRange,
-	removeLinksTo,
+	validateEventDates,
 	validateEventInRange,
-	validateEventLinks,
 	validateTimelineRange
 } from '../../src/lib/domain/rules';
-import { day, makeEvent, makeTimeline, year } from '../builders';
-
-const link = (id: string, target: string, label = 'see') => ({
-	id,
-	type: 'event_link' as const,
-	label,
-	value: target
-});
+import { day, makeEvent, makeTimeline, month, year } from '../builders';
 
 describe('model helpers', () => {
-	it('treats a zero or missing duration as a point event', () => {
-		expect(hasDuration(makeEvent())).toBe(false);
-		expect(hasDuration(makeEvent({ duration: { amount: 0, unit: 'days' } }))).toBe(false);
-		expect(hasDuration(makeEvent({ duration: { amount: 2, unit: 'days' } }))).toBe(true);
+	it('treats an event whose start and end are the same as a single moment', () => {
+		expect(isMoment(makeEvent())).toBe(true);
+		expect(isMoment(makeEvent({ start: year(100), end: year(101) }))).toBe(false);
+		expect(isMoment(makeEvent({ start: year(100), end: month(100, 1) }))).toBe(false);
 	});
 
-	it('spans a point event over a single day', () => {
-		const span = eventSpan(makeEvent({ date: day(2000, 1, 1) }));
+	it('gives a single moment no length', () => {
+		const span = eventSpan(makeEvent({ start: day(2000, 1, 1) }));
 		expect(span.endDay).toBe(span.startDay);
+	});
+
+	it('spans an event through the whole of its end period', () => {
+		expect(eventSpan(makeEvent({ start: year(1914), end: year(1918) }))).toEqual({
+			startDay: civilToDays(1914, 1, 1),
+			endDay: civilToDays(1919, 1, 1)
+		});
+		expect(eventSpan(makeEvent({ start: day(2000, 1, 1), end: day(2000, 1, 2) })).endDay).toBe(
+			civilToDays(2000, 1, 3)
+		);
 	});
 
 	it('spans a timeline from the start of its first period to the end of its last', () => {
@@ -47,9 +48,11 @@ describe('model helpers', () => {
 		});
 	});
 
-	it('checks range containment inclusively', () => {
-		expect(isWithin({ startDay: 1, endDay: 5 }, { startDay: 1, endDay: 5 })).toBe(true);
-		expect(isWithin({ startDay: 0, endDay: 5 }, { startDay: 1, endDay: 5 })).toBe(false);
+	it('checks date containment inclusively', () => {
+		const outer = { start: year(1), end: year(5) };
+		expect(isDatedWithin({ start: day(1, 1, 1), end: day(5, 12, 31) }, outer)).toBe(true);
+		expect(isDatedWithin({ start: day(0, 12, 31), end: year(5) }, outer)).toBe(false);
+		expect(isDatedWithin({ start: year(1), end: day(6, 1, 1) }, outer)).toBe(false);
 	});
 
 	it('encodes and decodes upload references', () => {
@@ -75,79 +78,59 @@ describe('timeline range', () => {
 	});
 });
 
+describe('event dates', () => {
+	it('accepts an end equal to the start', () => {
+		expect(validateEventDates({ start: day(5, 3, 1), end: day(5, 3, 1) }).ok).toBe(true);
+	});
+
+	it('rejects an end before the start', () => {
+		expect(validateEventDates({ start: year(5), end: year(4) })).toEqual({
+			ok: false,
+			error: 'The end date must be on or after the start date.'
+		});
+		expect(validateEventDates({ start: day(5, 3, 2), end: day(5, 3, 1) }).ok).toBe(false);
+	});
+
+	it('accepts an end inside the start period at a finer precision', () => {
+		expect(validateEventDates({ start: year(5), end: day(5, 1, 1) }).ok).toBe(true);
+		expect(validateEventDates({ start: month(5, 6), end: year(5) }).ok).toBe(true);
+	});
+
+	it('crosses the 1 BC ↔ 1 AD boundary', () => {
+		expect(validateEventDates({ start: year(0), end: year(1) }).ok).toBe(true);
+		expect(validateEventDates({ start: year(1), end: year(0) }).ok).toBe(false);
+	});
+});
+
 describe('event range rule', () => {
 	const timeline = makeTimeline({ start: year(0), end: year(10) });
 
 	it('accepts events starting and ending inside the timeline', () => {
-		expect(isEventInRange(makeEvent({ date: year(0) }), timeline)).toBe(true);
-		expect(isEventInRange(makeEvent({ date: day(10, 12, 31) }), timeline)).toBe(true);
+		expect(isEventInRange(makeEvent({ start: year(0) }), timeline)).toBe(true);
+		expect(isEventInRange(makeEvent({ start: day(10, 12, 31) }), timeline)).toBe(true);
 	});
 
-	it('rejects an event whose duration ends past the timeline end', () => {
-		const event = makeEvent({ date: year(9), duration: { amount: 2, unit: 'years' } });
+	it('rejects an event whose end is past the timeline end', () => {
+		const event = makeEvent({ start: year(9), end: year(11) });
 		const result = validateEventInRange(event, timeline);
 		expect(result.ok).toBe(false);
 		expect(!result.ok && result.error).toContain('1 BC – 10 AD');
 	});
 
 	it('accepts an event ending exactly on the last day', () => {
-		const event = makeEvent({ date: day(10, 12, 30), duration: { amount: 1, unit: 'days' } });
+		const event = makeEvent({ start: day(10, 12, 30), end: day(10, 12, 31) });
 		expect(validateEventInRange(event, timeline)).toEqual({ ok: true, value: true });
 	});
 
 	it('lists events that fall outside a shrunk range', () => {
-		const events = [makeEvent({ id: 'a', date: year(1) }), makeEvent({ id: 'b', date: year(8) })];
+		const events = [makeEvent({ id: 'a', start: year(1) }), makeEvent({ id: 'b', start: year(8) })];
 		expect(eventsOutsideRange(events, { start: year(0), end: year(5) }).map((e) => e.id)).toEqual([
 			'b'
 		]);
 	});
-});
 
-describe('event links', () => {
-	const ids = new Set(['a', 'b']);
-
-	it('accepts links to other events in the same timeline', () => {
-		expect(validateEventLinks('a', [link('l', 'b')], ids).ok).toBe(true);
-	});
-
-	it('rejects links to events in another timeline or to missing events', () => {
-		const result = validateEventLinks('a', [link('l', 'other-timeline-event', 'Ref')], ids);
-		expect(result).toEqual({
-			ok: false,
-			error:
-				'The link "Ref" must point to another event in this timeline. Choose an event from the list.'
-		});
-	});
-
-	it('rejects a link from an event to itself', () => {
-		expect(validateEventLinks('a', [link('l', 'a', '')], ids)).toMatchObject({
-			ok: false,
-			error: expect.stringContaining('"untitled"')
-		});
-	});
-
-	it('ignores attributes that are not event links', () => {
-		const attrs = [{ id: 'x', type: 'url' as const, label: '', value: 'nope' }];
-		expect(validateEventLinks('a', attrs, ids).ok).toBe(true);
-	});
-
-	it('removes links to deleted events and returns only changed events', () => {
-		const events = [
-			makeEvent({ id: 'a', attributes: [link('1', 'c'), link('2', 'b')] }),
-			makeEvent({ id: 'b', attributes: [link('3', 'a')] }),
-			makeEvent({ id: 'c', attributes: [link('4', 'a')] })
-		];
-		const changed = removeLinksTo(events, new Set(['c']));
-		expect(changed).toHaveLength(1);
-		expect(changed[0].attributes.map((a) => a.id)).toEqual(['2']);
-		expect(events[0].attributes).toHaveLength(2);
-	});
-
-	it('counts links from other events', () => {
-		const events = [
-			makeEvent({ id: 'a', attributes: [link('1', 'c'), link('2', 'c')] }),
-			makeEvent({ id: 'c', attributes: [link('3', 'c')] })
-		];
-		expect(countLinksTo(events, new Set(['c']))).toBe(2);
+	it('lists an event that starts inside but ends after a shrunk range', () => {
+		const events = [makeEvent({ id: 'a', start: year(4), end: year(6) })];
+		expect(eventsOutsideRange(events, { start: year(0), end: year(5) })).toHaveLength(1);
 	});
 });

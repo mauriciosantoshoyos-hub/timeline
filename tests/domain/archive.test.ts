@@ -14,23 +14,24 @@ import {
 	parseBackupFileName,
 	restoredName
 } from '../../src/lib/domain/backups';
-import { buildPdfDocument, markdownToPlainText } from '../../src/lib/domain/pdf';
+import { buildPdfDocument, markdownToPlainText, SUB_EVENT_INDENT } from '../../src/lib/domain/pdf';
 import { describeZodError, eventInputSchema } from '../../src/lib/domain/schemas';
-import { eventInput, makeEvent, makeTimeline, year } from '../builders';
+import { day, eventInput, makeEvent, makeTimeline, parentAttr, year } from '../builders';
 
 const timeline = makeTimeline({ start: year(0), end: year(100) });
 const events = [
 	makeEvent({
 		id: 'a',
 		attributes: [
-			{ id: 'x', type: 'event_link', label: 'next', value: 'b' },
+			{ ...parentAttr('b', 'x'), label: 'next' },
 			{ id: 'y', type: 'image', label: 'pic', value: 'upload:p.png' },
 			{ id: 'z', type: 'text', label: 'note', value: 'hi' }
 		]
 	}),
 	makeEvent({
 		id: 'b',
-		date: year(50),
+		start: year(50),
+		end: year(60),
 		attributes: [{ id: 'w', type: 'document', label: '', value: 'upload:p.png' }]
 	})
 ];
@@ -53,7 +54,10 @@ describe('archive document', () => {
 	});
 
 	it('rejects invalid JSON shapes with a readable message', () => {
-		const result = parseArchiveDocument({ schemaVersion: 1, timeline: {}, events: [] }, new Set());
+		const result = parseArchiveDocument(
+			{ schemaVersion: SCHEMA_VERSION, timeline: {}, events: [] },
+			new Set()
+		);
 		expect(result.ok).toBe(false);
 		expect(!result.ok && result.error).toMatch(/^Invalid timeline.json: timeline.name/);
 	});
@@ -81,16 +85,31 @@ describe('archive document', () => {
 
 	it('rejects events outside the timeline range', () => {
 		const d = doc();
-		d.events[1].date = year(500);
+		d.events[1].end = year(500);
 		expect(parseArchiveDocument(d, new Set(['p.png']))).toEqual({
 			ok: false,
 			error: 'Event "Event" falls outside the timeline range.'
 		});
 	});
 
-	it('rejects links to events that are not in the archive', () => {
+	it('rejects a Parent Event that is not in the archive', () => {
 		const d = doc();
 		d.events[0].attributes[0].value = 'elsewhere';
+		expect(parseArchiveDocument(d, new Set(['p.png'])).ok).toBe(false);
+	});
+
+	it('rejects an event that ends before it starts', () => {
+		const d = doc();
+		d.events[1].end = year(40);
+		expect(parseArchiveDocument(d, new Set(['p.png']))).toEqual({
+			ok: false,
+			error: 'Invalid timeline.json: events.1.end: The end date must be on or after the start date.'
+		});
+	});
+
+	it('rejects a Parent Event loop', () => {
+		const d = doc();
+		d.events[1].attributes.push(parentAttr('a'));
 		expect(parseArchiveDocument(d, new Set(['p.png'])).ok).toBe(false);
 	});
 
@@ -138,6 +157,57 @@ describe('archive document', () => {
 	});
 });
 
+describe('version 1 archives', () => {
+	const v1Event = (id: string, extra: Record<string, unknown> = {}) => {
+		const { start: _start, end: _end, ...rest } = eventInput();
+		return { ...rest, id, title: id.toUpperCase(), date: year(10), duration: null, ...extra };
+	};
+	const v1 = (events: unknown[]) => ({
+		schemaVersion: 1,
+		timeline: { name: 'Old', start: year(0), end: year(100) },
+		events
+	});
+	const v1Link = (id: string, value: string) => ({ id, type: 'event_link', label: '', value });
+
+	it('converts durations to end dates and the first link to a Parent Event', () => {
+		const result = parseArchiveDocument(
+			v1([
+				v1Event('a', { duration: { amount: 5, unit: 'years' } }),
+				v1Event('b', { attributes: [v1Link('l1', 'a'), v1Link('l2', 'c')] }),
+				v1Event('c')
+			]),
+			new Set()
+		);
+		if (!result.ok) throw new Error(result.error);
+		const [a, b, c] = result.value.doc.events;
+		expect(result.value.doc.schemaVersion).toBe(SCHEMA_VERSION);
+		expect([a.start, a.end]).toEqual([year(10), year(14)]);
+		expect([c.start, c.end]).toEqual([year(10), year(10)]);
+		expect(b.attributes).toEqual([{ id: 'l1', type: 'parent_event', label: '', value: 'a' }]);
+		expect(result.value.notes).toEqual([
+			'Removed the link from "B" to "C": an event can have only one Parent Event.'
+		]);
+	});
+
+	it('reports a version 1 file against the version 1 format', () => {
+		const result = parseArchiveDocument(v1([{ id: 'a' }]), new Set());
+		expect(!result.ok && result.error).toMatch(/^Invalid timeline.json: events.0.title/);
+	});
+
+	it('still checks the converted events against the timeline range', () => {
+		const result = parseArchiveDocument(
+			v1([v1Event('a', { duration: { amount: 200, unit: 'years' } })]),
+			new Set()
+		);
+		expect(result).toEqual({ ok: false, error: 'Event "A" falls outside the timeline range.' });
+	});
+
+	it('parses a current archive with no upgrade notes', () => {
+		const result = parseArchiveDocument(doc(), new Set(['p.png']));
+		expect(result.ok && result.value.notes).toEqual([]);
+	});
+});
+
 describe('backups', () => {
 	const list = [
 		{ fileName: 'a__1.zip', timelineId: 'a', createdAt: 1 },
@@ -178,11 +248,11 @@ describe('backups', () => {
 });
 
 describe('pdf document', () => {
-	it('lists each event with title, date, duration, tags, summary, and description', () => {
+	it('lists each event with title, dates, duration, tags, summary, and description', () => {
 		const event = makeEvent({
 			title: 'Reign',
-			date: year(10),
-			duration: { amount: 5, unit: 'years' },
+			start: year(10),
+			end: year(14),
 			tags: ['rulers', 'rome'],
 			summary: 'Short',
 			description: '# Heading\n**Bold** and [link](http://x) ![img](y.png) `code` _it_'
@@ -191,7 +261,7 @@ describe('pdf document', () => {
 		const entry = pdf.content[2] as { stack: { text: string }[] };
 		expect(entry.stack.map((s) => s.text)).toEqual([
 			'Reign',
-			'10 AD · 5 years',
+			'10 AD – 14 AD · 5 years',
 			'Tags: rulers, rome',
 			'Short',
 			'Heading\nBold and link img code it'
@@ -210,6 +280,45 @@ describe('pdf document', () => {
 		expect(pdf.content[2]).toEqual({ text: 'No events.', style: 'body' });
 	});
 
+	it('lists sub-events right after their parent, indented one step per level', () => {
+		const events = [
+			makeEvent({ id: 'b', title: 'B', start: year(20) }),
+			makeEvent({
+				id: 'leaf',
+				title: 'Leaf',
+				start: year(15),
+				attributes: [parentAttr('mid', '1')]
+			}),
+			makeEvent({ id: 'a', title: 'A', start: year(10) }),
+			makeEvent({ id: 'mid', title: 'Mid', start: year(30), attributes: [parentAttr('a', '2')] }),
+			makeEvent({ id: 'mid2', title: 'Mid 2', start: year(5), attributes: [parentAttr('a', '3')] })
+		];
+		const pdf = buildPdfDocument(timeline, events, { key: 'title', direction: 'desc' });
+		const entries = pdf.content.slice(2) as { stack: { text: string }[]; margin: number[] }[];
+		expect(entries.map((e) => [e.stack[0].text, e.margin[0]])).toEqual([
+			['B', 0],
+			['A', 0],
+			['Mid', SUB_EVENT_INDENT],
+			['Leaf', 2 * SUB_EVENT_INDENT],
+			['Mid 2', SUB_EVENT_INDENT]
+		]);
+	});
+
+	it('lists a sub-event at the top level when its parent is not exported', () => {
+		const sub = makeEvent({ id: 's', title: 'S', attributes: [parentAttr('hidden')] });
+		const pdf = buildPdfDocument(timeline, [sub], { key: 'date', direction: 'asc' });
+		expect((pdf.content[2] as { margin: number[] }).margin[0]).toBe(0);
+	});
+
+	it('still lists every event caught in a Parent Event loop', () => {
+		const loop = [
+			makeEvent({ id: 'a', title: 'A', attributes: [parentAttr('b', '1')] }),
+			makeEvent({ id: 'b', title: 'B', attributes: [parentAttr('a', '2')] })
+		];
+		const pdf = buildPdfDocument(timeline, loop, { key: 'date', direction: 'asc' });
+		expect(pdf.content.slice(2)).toHaveLength(2);
+	});
+
 	it('strips markdown', () => {
 		expect(markdownToPlainText('  __bold__ *it*  ')).toBe('bold it');
 	});
@@ -224,10 +333,24 @@ describe('schemas', () => {
 
 	it('rejects invalid dates through the date validator', () => {
 		const parsed = eventInputSchema.safeParse(
-			eventInput({ date: { year: 2023, month: 2, day: 30, precision: 'day' } })
+			eventInput({ start: { year: 2023, month: 2, day: 30, precision: 'day' } })
 		);
 		expect(parsed.success).toBe(false);
-		expect(!parsed.success && describeZodError(parsed.error)).toContain('date: Day must be');
+		expect(!parsed.success && describeZodError(parsed.error)).toContain('start: Day must be');
+	});
+
+	it('requires an end date', () => {
+		const { end: _end, ...withoutEnd } = eventInput();
+		expect(eventInputSchema.safeParse(withoutEnd).success).toBe(false);
+	});
+
+	it('rejects an end before the start', () => {
+		const parsed = eventInputSchema.safeParse(
+			eventInput({ start: day(5, 1, 2), end: day(5, 1, 1) })
+		);
+		expect(!parsed.success && describeZodError(parsed.error)).toBe(
+			'end: The end date must be on or after the start date.'
+		);
 	});
 
 	it('describes errors without a path', () => {

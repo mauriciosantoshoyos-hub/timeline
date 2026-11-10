@@ -39,8 +39,8 @@ describe('libSQL store', () => {
 		id: 'e1',
 		timelineId: 't',
 		title: 'Full',
-		date: day(-44, 3, 15),
-		duration: { amount: 3, unit: 'months' },
+		start: day(-44, 3, 15),
+		end: { year: -44, month: 6, precision: 'month' },
 		summary: 'sum',
 		description: '**desc**',
 		tags: ['b', 'a'],
@@ -48,16 +48,16 @@ describe('libSQL store', () => {
 		attributes: [
 			{ id: 'x1', type: 'text', label: 'Where', value: 'Rome' },
 			{ id: 'x2', type: 'image', label: 'Pic', value: 'upload:pic.png' },
-			{ id: 'x3', type: 'event_link', label: 'Next', value: 'e2' }
+			{ id: 'x3', type: 'parent_event', label: '', value: 'e2' }
 		]
 	});
 	const point = makeEvent({
 		id: 'e2',
 		timelineId: 't',
 		title: 'Point',
-		date: { year: 10, month: 6, precision: 'month' }
+		start: { year: 10, month: 6, precision: 'month' }
 	});
-	const yearOnly = makeEvent({ id: 'e3', timelineId: 't', title: 'Year', date: year(-100) });
+	const yearOnly = makeEvent({ id: 'e3', timelineId: 't', title: 'Year', start: year(-100) });
 
 	it('round-trips timelines and events with every field', async () => {
 		await store.commit({ timelines: [timeline], events: [full, point, yearOnly] });
@@ -80,7 +80,8 @@ describe('libSQL store', () => {
 		const rows = await db.db.all<{ start_day: number; end_day: number }>(
 			sql`select start_day, end_day from events`
 		);
-		expect(rows[0].end_day - rows[0].start_day).toBe(92);
+		// 15 March through the whole of June, inclusive: 17 + 30 + 31 + 30 days.
+		expect(rows[0].end_day - rows[0].start_day).toBe(108);
 	});
 
 	it('replaces attributes and tags on update, keeping created_at', async () => {
@@ -142,7 +143,7 @@ describe('libSQL store', () => {
 		await db.db.run(sql`update events set style = '{"shape":"blob"}'`);
 		await expect(store.getEvent('e2')).rejects.toThrow('Corrupted style of event e2');
 		await db.db.run(sql`update events set month = 13, style = ${JSON.stringify(point.style)}`);
-		await expect(store.getEvent('e2')).rejects.toThrow('Corrupted date of event e2');
+		await expect(store.getEvent('e2')).rejects.toThrow('Corrupted start date of event e2');
 		await db.db.run(sql`update timelines set start = '{"year":1}'`);
 		await expect(store.getTimeline('t')).rejects.toThrow('Corrupted start date of timeline t');
 	});

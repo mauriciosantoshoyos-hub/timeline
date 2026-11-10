@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ATTRIBUTE_TYPES, SHAPES } from './model';
 import { MAX_YEAR, MIN_YEAR, validateDate, type TimelineDate } from './dates';
+import { validateEventDates } from './rules';
 
 /** Zod schemas validate data at the boundaries: API input, archive files, and DB rows. */
 
@@ -45,16 +46,28 @@ export const attributeSchema = z.object({
 
 export const tagSchema = z.string().trim().min(1).max(50);
 
-export const eventInputSchema = z.object({
+/** Event fields without the cross-field date check, for schemas that extend them. */
+export const eventFieldsSchema = z.object({
 	title: z.string().trim().min(1, 'Title is required.').max(MAX_TITLE_LENGTH),
-	date: dateSchema,
-	duration: durationSchema.nullable(),
+	start: dateSchema,
+	end: dateSchema,
 	summary: z.string().max(MAX_SUMMARY_LENGTH),
 	description: z.string().max(100000),
 	tags: z.array(tagSchema).transform((tags) => [...new Set(tags)]),
 	style: styleSchema,
 	attributes: z.array(attributeSchema)
 });
+
+/** Rejects an event whose end comes before its start. */
+export const withOrderedDates = <S extends z.ZodType<{ start: TimelineDate; end: TimelineDate }>>(
+	schema: S
+) =>
+	schema.refine((event) => validateEventDates(event).ok, {
+		message: 'The end date must be on or after the start date.',
+		path: ['end']
+	});
+
+export const eventInputSchema = withOrderedDates(eventFieldsSchema);
 
 export type EventInput = z.infer<typeof eventInputSchema>;
 

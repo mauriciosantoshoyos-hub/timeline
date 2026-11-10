@@ -1,4 +1,4 @@
-import type { Duration, TimelineDate } from './dates';
+import type { Elapsed, TimelineDate } from './dates';
 
 const MONTH_NAMES = [
 	'Jan',
@@ -27,9 +27,18 @@ export const formatDate = (date: TimelineDate): string => {
 
 export const monthName = (month: number): string => MONTH_NAMES[month - 1];
 
-export const formatDuration = (duration: Duration): string => {
-	const singular = duration.unit.slice(0, -1);
-	return `${duration.amount} ${duration.amount === 1 ? singular : duration.unit}`;
+const plural = (amount: number, unit: string): string =>
+	`${amount} ${unit}${amount === 1 ? '' : 's'}`;
+
+/** "2 years, 3 months, 5 days", leaving out zero parts. */
+export const formatElapsed = (elapsed: Elapsed): string => {
+	const parts = [
+		[elapsed.years, 'year'],
+		[elapsed.months, 'month'],
+		[elapsed.days, 'day']
+	] as const;
+	const shown = parts.filter(([amount]) => amount > 0).map(([n, unit]) => plural(n, unit));
+	return shown.length ? shown.join(', ') : '0 days';
 };
 
 /** Converts a BC/AD display year into an astronomical year. */

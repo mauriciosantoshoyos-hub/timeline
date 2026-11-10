@@ -65,9 +65,9 @@ describe('tag filter', () => {
 
 describe('sorting', () => {
 	const events = [
-		makeEvent({ id: '1', title: 'beta', date: year(5) }),
-		makeEvent({ id: '2', title: 'Alpha', date: year(-5) }),
-		makeEvent({ id: '3', title: 'gamma', date: year(5) })
+		makeEvent({ id: '1', title: 'beta', start: year(5) }),
+		makeEvent({ id: '2', title: 'Alpha', start: year(-5) }),
+		makeEvent({ id: '3', title: 'gamma', start: year(5) })
 	];
 
 	it('sorts by date, breaking ties by title', () => {

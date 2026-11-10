@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { civilToDays } from '../../src/lib/domain/dates';
-import { LABEL_GAP, layoutEvents, MARKER_SIZE, rowCount } from '../../src/lib/domain/layout';
+import {
+	inView,
+	LABEL_GAP,
+	layoutEvents,
+	LINK_ICON_WIDTH,
+	MARKER_SIZE,
+	rowCount,
+	type PlacedEvent
+} from '../../src/lib/domain/layout';
 import {
 	approxStepDays,
 	chooseStep,
@@ -19,7 +27,7 @@ import {
 	zoomAt,
 	type Viewport
 } from '../../src/lib/domain/viewport';
-import { day, makeEvent, year } from '../builders';
+import { day, makeEvent, month, parentAttr, year } from '../builders';
 
 const bounds = { startDay: 0, endDay: 10000 };
 const view: Viewport = { startDay: 1000, endDay: 2000, width: 1000 };
@@ -180,8 +188,8 @@ describe('row layout', () => {
 	it('puts non-overlapping events on the first row', () => {
 		const placed = layoutEvents(
 			[
-				makeEvent({ id: 'a', title: 'A', date: year(1) }),
-				makeEvent({ id: 'b', title: 'B', date: year(50) })
+				makeEvent({ id: 'a', title: 'A', start: year(1) }),
+				makeEvent({ id: 'b', title: 'B', start: year(50) })
 			],
 			v,
 			measure
@@ -193,9 +201,9 @@ describe('row layout', () => {
 	it('stacks events whose labels overlap', () => {
 		const placed = layoutEvents(
 			[
-				makeEvent({ id: 'a', title: 'A long title here', date: year(1) }),
-				makeEvent({ id: 'b', title: 'B', date: year(5) }),
-				makeEvent({ id: 'c', title: 'C', date: year(80) })
+				makeEvent({ id: 'a', title: 'A long title here', start: year(1) }),
+				makeEvent({ id: 'b', title: 'B', start: year(5) }),
+				makeEvent({ id: 'c', title: 'C', start: year(80) })
 			],
 			v,
 			measure
@@ -207,11 +215,11 @@ describe('row layout', () => {
 		});
 	});
 
-	it('stacks overlapping duration bars and gives them a width', () => {
+	it('stacks overlapping bars and gives them a width', () => {
 		const placed = layoutEvents(
 			[
-				makeEvent({ id: 'a', title: '', date: year(10), duration: { amount: 30, unit: 'years' } }),
-				makeEvent({ id: 'b', title: '', date: year(20), duration: { amount: 1, unit: 'years' } })
+				makeEvent({ id: 'a', title: '', start: year(10), end: year(39) }),
+				makeEvent({ id: 'b', title: '', start: year(20), end: month(20, 12) })
 			],
 			v,
 			measure
@@ -222,7 +230,7 @@ describe('row layout', () => {
 	});
 
 	it('stacks identical events deterministically by id', () => {
-		const same = { title: 'X', date: day(50, 1, 1) };
+		const same = { title: 'X', start: day(50, 1, 1) };
 		const placed = layoutEvents(
 			[makeEvent({ id: 'b', ...same }), makeEvent({ id: 'a', ...same })],
 			v,
@@ -237,8 +245,8 @@ describe('row layout', () => {
 	it('draws labels near the right edge on the left of the marker and stacks by that extent', () => {
 		const placed = layoutEvents(
 			[
-				makeEvent({ id: 'a', title: 'Long title', date: year(95) }),
-				makeEvent({ id: 'b', title: 'B', date: year(90) })
+				makeEvent({ id: 'a', title: 'Long title', start: year(95) }),
+				makeEvent({ id: 'b', title: 'B', start: year(90) })
 			],
 			v,
 			measure
@@ -252,7 +260,7 @@ describe('row layout', () => {
 	it('keeps the label on the right when there is no room on the left either', () => {
 		const narrow = { ...v, width: 20 };
 		const [p] = layoutEvents(
-			[makeEvent({ title: 'Very long title', date: year(1) })],
+			[makeEvent({ title: 'Very long title', start: year(1) })],
 			narrow,
 			measure
 		);
@@ -261,7 +269,7 @@ describe('row layout', () => {
 
 	it('draws a label inside a bar wide enough for it', () => {
 		const [p] = layoutEvents(
-			[makeEvent({ title: 'Era', date: year(10), duration: { amount: 30, unit: 'years' } })],
+			[makeEvent({ title: 'Era', start: year(10), end: year(39) })],
 			v,
 			measure
 		);
@@ -274,8 +282,8 @@ describe('row layout', () => {
 		const title = 'A rather long title';
 		const placed = layoutEvents(
 			[
-				makeEvent({ id: 'a', title, date: year(10), duration: { amount: 1, unit: 'years' } }),
-				makeEvent({ id: 'b', title: 'B', date: year(14) })
+				makeEvent({ id: 'a', title, start: year(10), end: month(10, 12) }),
+				makeEvent({ id: 'b', title: 'B', start: year(14) })
 			],
 			v,
 			measure
@@ -286,8 +294,89 @@ describe('row layout', () => {
 		expect(Object.fromEntries(placed.map((p) => [p.event.id, p.row]))).toEqual({ a: 0, b: 1 });
 	});
 
+	it('puts a sub-event just below its parent and marks it with a link icon', () => {
+		const placed = layoutEvents(
+			[
+				makeEvent({ id: 'p', title: 'P', start: year(10) }),
+				makeEvent({ id: 'other', title: 'O', start: year(50) }),
+				makeEvent({ id: 'c', title: 'C', start: year(50), attributes: [parentAttr('p')] })
+			],
+			v,
+			measure
+		);
+		const rows = Object.fromEntries(placed.map((p) => [p.event.id, p.row]));
+		expect(rows).toEqual({ p: 0, c: 1, other: 0 });
+		expect(placed.find((p) => p.event.id === 'c')!.isSubEvent).toBe(true);
+		expect(placed.find((p) => p.event.id === 'p')!.isSubEvent).toBe(false);
+	});
+
+	it('moves a sub-event to the next free row when the row below its parent is taken', () => {
+		const placed = layoutEvents(
+			[
+				makeEvent({ id: 'p', title: 'P', start: year(10) }),
+				makeEvent({ id: 'c1', title: 'C1', start: year(20), attributes: [parentAttr('p', '1')] }),
+				makeEvent({ id: 'c2', title: 'C2', start: year(20), attributes: [parentAttr('p', '2')] }),
+				makeEvent({ id: 'g', title: 'G', start: year(20), attributes: [parentAttr('c1', '3')] })
+			],
+			v,
+			measure
+		);
+		const rows = Object.fromEntries(placed.map((p) => [p.event.id, p.row]));
+		expect(rows).toEqual({ p: 0, c1: 1, g: 2, c2: 3 });
+	});
+
+	it('reserves room for the link icon in a sub-event label', () => {
+		const [, c] = layoutEvents(
+			[
+				makeEvent({ id: 'p', title: 'P', start: year(10) }),
+				makeEvent({ id: 'c', title: 'Sub', start: year(10), attributes: [parentAttr('p')] })
+			],
+			v,
+			measure
+		);
+		expect(c.right - c.x).toBeCloseTo(
+			MARKER_SIZE / 2 + LABEL_GAP + LINK_ICON_WIDTH + measure('Sub')
+		);
+	});
+
+	it('draws a sub-event as top-level when its parent is filtered out', () => {
+		const [c] = layoutEvents(
+			[makeEvent({ id: 'c', title: 'C', start: year(10), attributes: [parentAttr('hidden')] })],
+			v,
+			measure
+		);
+		expect([c.row, c.isSubEvent]).toEqual([0, false]);
+	});
+
+	it('still draws events caught in a Parent Event loop', () => {
+		const placed = layoutEvents(
+			[
+				makeEvent({ id: 'a', title: 'A', start: year(10), attributes: [parentAttr('b')] }),
+				makeEvent({ id: 'b', title: 'B', start: year(60), attributes: [parentAttr('a')] })
+			],
+			v,
+			measure
+		);
+		expect(placed.map((p) => p.event.id).sort()).toEqual(['a', 'b']);
+	});
+
 	it('lays out an empty timeline', () => {
 		expect(layoutEvents([], v, measure)).toEqual([]);
 		expect(rowCount([])).toBe(0);
+	});
+});
+
+describe('inView', () => {
+	const placed = (left: number, right: number) => ({ left, right }) as PlacedEvent;
+
+	it('keeps events overlapping the visible width plus margin', () => {
+		const items = [
+			placed(-200, -60),
+			placed(-80, -40),
+			placed(500, 600),
+			placed(1040, 1100),
+			placed(1060, 1100)
+		];
+		expect(inView(items, 1000)).toEqual([items[1], items[2], items[3]]);
 	});
 });

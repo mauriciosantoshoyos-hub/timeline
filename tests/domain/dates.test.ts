@@ -9,9 +9,9 @@ import {
 	isLeapYear,
 	MAX_DAY,
 	MIN_DAY,
+	elapsedBetween,
+	isSameDate,
 	periodEnd,
-	shiftDate,
-	shiftDateByDays,
 	toDayNumber,
 	toEndDayNumber,
 	validateDate
@@ -165,47 +165,34 @@ describe('addDuration', () => {
 	});
 });
 
-describe('shifting dates', () => {
-	it('moves a year-only date by whole years across year 0', () => {
-		expect(shiftDate({ year: 1, precision: 'year' }, -2)).toEqual({ year: -1, precision: 'year' });
+describe('elapsed time and building dates', () => {
+	const between = (from: [number, number, number], to: [number, number, number]) =>
+		elapsedBetween(civilToDays(...from), civilToDays(...to));
+
+	it('counts whole years, months, and days', () => {
+		expect(between([2000, 1, 1], [2002, 4, 6])).toEqual({ years: 2, months: 3, days: 5 });
 	});
 
-	it('moves a month-only date across a year boundary', () => {
-		expect(shiftDate({ year: 0, month: 12, precision: 'month' }, 1)).toEqual({
-			year: 1,
-			month: 1,
-			precision: 'month'
-		});
-		expect(shiftDate({ year: 1, month: 1, precision: 'month' }, -1)).toEqual({
-			year: 0,
-			month: 12,
-			precision: 'month'
-		});
+	it('counts a month from 31 January only once the next month reaches day 31 or ends', () => {
+		expect(between([2023, 1, 31], [2023, 3, 1])).toEqual({ years: 0, months: 1, days: 1 });
+		expect(between([2023, 1, 31], [2023, 2, 28])).toEqual({ years: 0, months: 0, days: 28 });
 	});
 
-	it('moves a day-precision date by days', () => {
-		expect(shiftDate({ year: 2024, month: 2, day: 28, precision: 'day' }, 1)).toEqual({
-			year: 2024,
-			month: 2,
-			day: 29,
-			precision: 'day'
-		});
+	it('counts a leap year as one year of 366 days', () => {
+		expect(between([2024, 1, 1], [2025, 1, 1])).toEqual({ years: 1, months: 0, days: 0 });
+		expect(between([2024, 2, 1], [2024, 3, 1])).toEqual({ years: 0, months: 1, days: 0 });
 	});
 
-	it('rounds a drag distance to whole units of the precision', () => {
-		expect(shiftDateByDays({ year: 100, precision: 'year' }, 500)).toEqual({
-			year: 101,
-			precision: 'year'
-		});
-		expect(shiftDateByDays({ year: 100, precision: 'year' }, 100)).toEqual({
-			year: 100,
-			precision: 'year'
-		});
-		expect(shiftDateByDays({ year: 100, month: 1, precision: 'month' }, 61)).toEqual({
-			year: 100,
-			month: 3,
-			precision: 'month'
-		});
+	it('counts across the 1 BC ↔ 1 AD boundary', () => {
+		expect(between([0, 7, 1], [1, 7, 1])).toEqual({ years: 1, months: 0, days: 0 });
+	});
+
+	it('treats dates as the same only when precision and period match', () => {
+		expect(isSameDate({ year: 5, precision: 'year' }, { year: 5, precision: 'year' })).toBe(true);
+		expect(
+			isSameDate({ year: 5, precision: 'year' }, { year: 5, month: 1, precision: 'month' })
+		).toBe(false);
+		expect(isSameDate({ year: 5, precision: 'year' }, { year: 6, precision: 'year' })).toBe(false);
 	});
 
 	it('builds dates of each precision from a day number', () => {
