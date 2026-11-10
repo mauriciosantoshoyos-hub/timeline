@@ -1,7 +1,7 @@
 import { Buffer } from 'node:buffer';
 import { scryptSync } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { makeAuthCrypto } from '../../src/lib/adapters/authCrypto';
+import { hashPassword, makeAuthCrypto } from '../../src/lib/adapters/authCrypto';
 
 const salt = '00112233445566778899aabbccddeeff';
 const password = 'fixture-password';
@@ -105,5 +105,15 @@ describe('auth crypto', () => {
 		const authCrypto = makeAuthCrypto({ passwordHash, sessionSecret });
 
 		expect(() => authCrypto.createSession(Number.MAX_SAFE_INTEGER + 1)).toThrow(RangeError);
+	});
+
+	it('hashes a configured password stably per secret so sessions survive restarts', async () => {
+		const hash = hashPassword(password, sessionSecret);
+		expect(hash).toMatch(/^scrypt\$[\da-f]{32}\$[\da-f]{64}$/);
+		expect(hashPassword(password, sessionSecret)).toBe(hash);
+		expect(hashPassword(password, `${sessionSecret}!`)).not.toBe(hash);
+		const authCrypto = makeAuthCrypto({ passwordHash: hash, sessionSecret });
+		expect(await authCrypto.verifyPassword(password)).toBe(true);
+		expect(await authCrypto.verifyPassword('wrong-password')).toBe(false);
 	});
 });

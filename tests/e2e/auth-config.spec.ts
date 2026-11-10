@@ -2,10 +2,10 @@ import { expect, test } from '@playwright/test';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { scryptSync } from 'node:crypto';
 import { once } from 'node:events';
-import { existsSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 const root = process.cwd();
 const password = 'test-fixture-password-only';
@@ -58,6 +58,9 @@ const withServer = async (
 		AUTH_PASSWORD_HASH: undefined,
 		AUTH_SESSION_SECRET: undefined,
 		AUTH_COOKIE_SECURE: undefined,
+		DATA_DIR: undefined,
+		TIMELINE_PASSWORD: undefined,
+		TIMELINE_PASSWORD_FILE: undefined,
 		DATABASE_URL: `file:${join(directory, 'data/timeline.db')}`,
 		UPLOADS_DIR: join(directory, 'data/uploads'),
 		BACKUP_DIR: join(directory, 'data/backups'),
@@ -102,7 +105,7 @@ test('production fails closed without credentials before opening the database', 
 			expect(await response.text()).toContain('Authentication is not configured');
 		}
 		expect(existsSync(join(directory, 'data'))).toBe(false);
-		expect(logs()).toContain('Invalid authentication configuration');
+		expect(logs()).toContain('No password is configured');
 	});
 });
 
@@ -174,5 +177,78 @@ test('explicitly disabled authentication preserves local-only use', async () => 
 	await withServer({ AUTH_MODE: 'disabled' }, async ({ url }) => {
 		expect((await fetch(url)).status).toBe(200);
 		expect((await fetch(`${url}/api/timelines`)).status).toBe(200);
+	});
+});
+
+const loginOverHttp = async (url: string) => {
+	const response = await fetch(`${url}/login`, {
+		method: 'POST',
+		headers: { Origin: url, Accept: 'text/html' },
+		body: new URLSearchParams({ password }),
+		redirect: 'manual'
+	});
+	expect(response.status).toBe(303);
+	const cookie = response.headers.get('set-cookie') ?? '';
+	expect(cookie).toContain('HttpOnly');
+	expect(cookie).not.toContain('Secure');
+	return cookie.split(';')[0];
+};
+
+test('runs over plain HTTP with only a password file and a data directory', async () => {
+	const data = mkdtempSync(join(tmpdir(), 'timeline-simple-data-'));
+	const passwordFile = join(mkdtempSync(join(tmpdir(), 'timeline-simple-pw-')), 'password');
+	writeFileSync(passwordFile, `${password}\n`, { mode: 0o600 });
+	const simple = {
+		ORIGIN: undefined,
+		DATABASE_URL: undefined,
+		UPLOADS_DIR: undefined,
+		BACKUP_DIR: undefined,
+		DATA_DIR: data,
+		TIMELINE_PASSWORD_FILE: passwordFile
+	};
+	try {
+		let session = '';
+		await withServer(simple, async ({ url, logs }) => {
+			expect((await fetch(`${url}/api/timelines`)).status).toBe(401);
+			session = await loginOverHttp(url);
+			const created = await fetch(`${url}/api/timelines`, {
+				method: 'POST',
+				headers: { Cookie: session, Origin: url, 'content-type': 'application/json' },
+				body: JSON.stringify({
+					name: 'Kept across restarts',
+					start: { year: 1900, precision: 'year' },
+					end: { year: 2000, precision: 'year' }
+				})
+			});
+			expect(created.status, logs()).toBe(201);
+		});
+		expect(existsSync(join(data, 'timeline.db'))).toBe(true);
+		expect(statSync(join(data, 'session-secret')).mode & 0o777).toBe(0o600);
+		await withServer(simple, async ({ url }) => {
+			const listed = await fetch(`${url}/api/timelines`, { headers: { Cookie: session } });
+			expect(listed.status).toBe(200);
+			expect(JSON.stringify(await listed.json())).toContain('Kept across restarts');
+		});
+	} finally {
+		rmSync(data, { recursive: true, force: true });
+		rmSync(dirname(passwordFile), { recursive: true, force: true });
+	}
+});
+
+test('without ORIGIN, a forged https forwarding header does not change the origin check', async () => {
+	await withServer({ ORIGIN: undefined, TIMELINE_PASSWORD: password }, async ({ url }) => {
+		const session = await loginOverHttp(url);
+		const forged = await fetch(`${url}/api/timelines`, {
+			method: 'POST',
+			headers: {
+				Cookie: session,
+				Origin: url.replace('http:', 'https:'),
+				'x-forwarded-proto': 'https',
+				'x-timeline-origin-protocol': 'https',
+				'content-type': 'application/json'
+			},
+			body: '{}'
+		});
+		expect(forged.status).toBe(403);
 	});
 });

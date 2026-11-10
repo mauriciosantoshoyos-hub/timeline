@@ -1,5 +1,5 @@
 import { resolve } from 'node:path';
-import { makeAuthCrypto } from '../adapters/authCrypto';
+import { hashPassword, makeAuthCrypto } from '../adapters/authCrypto';
 import { openDatabase } from '../adapters/db/client';
 import { makeDbStore } from '../adapters/db/store';
 import { makeBackupFiles } from '../adapters/backups/backupFiles';
@@ -7,6 +7,7 @@ import { renderPdf } from '../adapters/export/pdf';
 import { makeZipCodec } from '../adapters/export/zip';
 import { makeFileStore } from '../adapters/files/fileStore';
 import { randomIds, systemClock } from '../adapters/system';
+import { loadOrCreateSessionSecret, readTextFile } from '../adapters/secretFiles';
 import { makeArchiveService } from '../services/archives';
 import { makeAuthentication, type Authentication } from '../services/authentication';
 import { startAutoBackup } from '../services/autoBackup';
@@ -15,7 +16,7 @@ import { makeEventService } from '../services/events';
 import { makePdfService } from '../services/pdfExport';
 import { makeTimelineService } from '../services/timelines';
 import { makeUploadService } from '../services/uploads';
-import { loadEnvFile, readConfig, type Config } from './config';
+import { loadEnvFile, readConfig, sessionSecretPath, type Config } from './config';
 import { readAuthConfig } from './authConfig';
 
 /** The only place that knows the concrete implementations. */
@@ -66,7 +67,11 @@ const holder = globalThis as typeof globalThis & {
 export const getAuthentication = (): Authentication => {
 	if (holder.__timelineAuth) return holder.__timelineAuth;
 	loadEnvFile();
-	const config = readAuthConfig(process.env);
+	const config = readAuthConfig(process.env, {
+		readFile: readTextFile,
+		loadSessionSecret: () => loadOrCreateSessionSecret(sessionSecretPath(process.env)),
+		hashPassword
+	});
 	if (!config.ok) {
 		console.error(`[timeline] ${config.error}`);
 		holder.__timelineAuth = { mode: 'unavailable' };

@@ -1,0 +1,33 @@
+# Runs Timeline directly with Node.js (no containers) on any systemd Linux.
+# Copy to /etc/systemd/system/timeline.service and edit the four marked lines.
+# See README.md, "Running on a server".
+
+[Unit]
+Description=Timeline
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# EDIT: the account that owns the app checkout and data folder.
+User=timeline
+# EDIT: the folder containing the built app (after `pnpm install && pnpm build`).
+WorkingDirectory=/opt/timeline
+Environment=NODE_ENV=production
+Environment=HOST=0.0.0.0
+# EDIT: the port to listen on.
+Environment=PORT=8080
+# EDIT: where the database, uploads, backups and session secret are kept.
+Environment=DATA_DIR=/var/lib/timeline
+# The password file stays root-only; systemd hands the service a private copy.
+LoadCredential=password:/etc/timeline/password
+Environment=TIMELINE_PASSWORD_FILE=%d/password
+ExecStart=/usr/bin/env node server.js
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

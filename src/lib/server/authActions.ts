@@ -3,9 +3,16 @@ import { SESSION_LIFETIME_MS, type Authentication } from '../services/authentica
 import { SESSION_COOKIE } from './authHandle';
 import { readLoginForm } from './loginBody';
 
-type LoginEvent = Pick<RequestEvent, 'request' | 'cookies' | 'getClientAddress' | 'setHeaders'>;
-type LogoutEvent = Pick<RequestEvent, 'cookies'>;
+type LoginEvent = Pick<
+	RequestEvent,
+	'request' | 'url' | 'cookies' | 'getClientAddress' | 'setHeaders'
+>;
+type LogoutEvent = Pick<RequestEvent, 'url' | 'cookies'>;
 type GetAuth = () => Authentication;
+type RequiredAuth = Extract<Authentication, { mode: 'required' }>;
+
+const secureCookie = (auth: RequiredAuth, url: URL): boolean =>
+	auth.cookieSecure === 'auto' ? url.protocol === 'https:' : auth.cookieSecure;
 
 export const makeLoginAction = (getAuthentication: GetAuth) => async (event: LoginEvent) => {
 	const auth = getAuthentication();
@@ -24,7 +31,7 @@ export const makeLoginAction = (getAuthentication: GetAuth) => async (event: Log
 	event.cookies.set(SESSION_COOKIE, result.token, {
 		path: '/',
 		httpOnly: true,
-		secure: auth.cookieSecure,
+		secure: secureCookie(auth, event.url),
 		sameSite: 'lax',
 		maxAge: SESSION_LIFETIME_MS / 1000
 	});
@@ -33,7 +40,7 @@ export const makeLoginAction = (getAuthentication: GetAuth) => async (event: Log
 
 export const makeLogoutAction =
 	(getAuthentication: GetAuth) =>
-	async ({ cookies }: LogoutEvent) => {
+	async ({ url, cookies }: LogoutEvent) => {
 		const auth = getAuthentication();
 		if (auth.mode === 'disabled') redirect(303, '/');
 		if (auth.mode === 'unavailable')
@@ -41,7 +48,7 @@ export const makeLogoutAction =
 		cookies.delete(SESSION_COOKIE, {
 			path: '/',
 			httpOnly: true,
-			secure: auth.cookieSecure,
+			secure: secureCookie(auth, url),
 			sameSite: 'lax'
 		});
 		redirect(303, '/login');

@@ -13,7 +13,8 @@ export type AuthCrypto = {
 type Deps = {
 	clock: { now: () => number };
 	crypto: AuthCrypto;
-	cookieSecure: boolean;
+	/** `auto` marks cookies Secure exactly when the request arrived over HTTPS. */
+	cookieSecure: boolean | 'auto';
 };
 
 export type LoginResult =

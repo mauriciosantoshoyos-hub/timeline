@@ -12,7 +12,7 @@ class DeploymentContractTests(unittest.TestCase):
     def test_service_binds_only_loopback_and_mounts_external_data(self):
         unit = (ROOT / "deploy/timeline.service").read_text()
         self.assertIn("127.0.0.1:3000:3000", unit)
-        self.assertIn("/var/lib/timeline/data:/app/data:Z", unit)
+        self.assertIn("/var/lib/timeline/data:/data:Z", unit)
         self.assertIn("/etc/timeline/app.env", unit)
         self.assertIn("EnvironmentFile=/var/lib/timeline/current-image", unit)
 

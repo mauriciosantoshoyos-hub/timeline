@@ -39,13 +39,13 @@ const readOrigin = (value) => {
 };
 
 const origin = readOrigin(process.env.ORIGIN);
-if (origin) {
-	// adapter-node 6 no longer reads runtime ORIGIN. Own these headers rather than
-	// trusting values supplied by clients, so both native and app CSRF checks agree.
-	process.env.HOST_HEADER = ORIGIN_HOST_HEADER;
-	process.env.PROTOCOL_HEADER = ORIGIN_PROTOCOL_HEADER;
-	process.env.PORT_HEADER = '';
-}
+// adapter-node 6 no longer reads runtime ORIGIN, and without a protocol header it
+// assumes every request is HTTPS. Own these headers rather than trusting values
+// supplied by clients, so cookies and both CSRF checks match the real origin.
+process.env.PROTOCOL_HEADER = ORIGIN_PROTOCOL_HEADER;
+process.env.PORT_HEADER = '';
+if (origin) process.env.HOST_HEADER = ORIGIN_HOST_HEADER;
+else delete process.env.HOST_HEADER;
 
 process.env.HOST ||= DEFAULT_HOST;
 process.env.PORT ||= DEFAULT_PORT;
@@ -63,8 +63,12 @@ if (!existsSync('build/index.js')) {
 }
 
 const { server } = await import('./build/index.js');
-if (origin)
-	server.prependListener('request', (request) => {
+server.prependListener('request', (request) => {
+	if (origin) {
 		request.headers[ORIGIN_HOST_HEADER] = origin.host;
 		request.headers[ORIGIN_PROTOCOL_HEADER] = origin.protocol.slice(0, -1);
-	});
+	} else {
+		// Without ORIGIN, the app is reached directly: use this connection's protocol.
+		request.headers[ORIGIN_PROTOCOL_HEADER] = request.socket.encrypted ? 'https' : 'http';
+	}
+});

@@ -28,7 +28,47 @@ pnpm build
 pnpm start           # http://localhost:3000 (see "Network access" below)
 ```
 
-Production requires authentication by default. For a deliberately **local-only** production run, use `AUTH_MODE=disabled HOST=127.0.0.1 pnpm start`. For shared-password access, follow the authentication and hosted-deployment sections below.
+Production requires a password by default. For a deliberately **local-only** production run, use `AUTH_MODE=disabled HOST=127.0.0.1 pnpm start`. To run it on a server, see the next section.
+
+### Running on a server
+
+Three settings are all you need: the **port**, a **password file**, and a **data folder**. The data folder holds everything the app stores: the database, uploaded files, archive backups, and the login signing key. Back up or move that one folder to keep or move your data.
+
+First, put the password in a file that only you can read (one line, at least 12 characters):
+
+```bash
+install -m 600 /dev/null ~/timeline-password
+nano ~/timeline-password          # or any editor
+```
+
+**With Podman or Docker** (any Linux distribution; build once from the project root):
+
+```bash
+podman build -t timeline .        # or: docker build -t timeline .
+mkdir -p ~/timeline-data
+podman run -d --name timeline -p 8080:3000 \
+  -v ~/timeline-data:/data:Z \
+  -v ~/timeline-password:/run/secrets/password:ro,Z \
+  -e TIMELINE_PASSWORD_FILE=/run/secrets/password \
+  timeline
+```
+
+Open `http://<server IP>:8080` and sign in. Change `8080` to choose the port, and `~/timeline-data` to choose where data is kept. The `:Z` suffixes are for SELinux systems (Fedora, RHEL); they are harmless elsewhere. The app runs as UID 1000 inside the container, so it needs write access to the data folder:
+
+- **Rootless Podman:** add `--userns=keep-id:uid=1000,gid=1000` so your own user owns the files.
+- **Docker or rootful Podman:** run `sudo chown 1000:1000 ~/timeline-data` once (not needed if your own UID is 1000).
+
+**Without containers** (Node.js 26+ and pnpm installed):
+
+```bash
+pnpm install && pnpm build
+DATA_DIR=~/timeline-data PORT=8080 HOST=0.0.0.0 \
+  TIMELINE_PASSWORD_FILE=~/timeline-password pnpm start
+```
+
+To start it at boot, use [`deploy/timeline-simple.service`](./deploy/timeline-simple.service): copy it to `/etc/systemd/system/timeline.service`, edit the user, app folder, port and data folder, put the password in `/etc/timeline/password` (root-only, mode 600), then run `systemctl enable --now timeline`.
+
+> **Plain HTTP:** the password and your data travel unencrypted, so anyone on the network path can read them. That is fine on a home or office network you trust. For the public internet, put an HTTPS reverse proxy (Caddy, nginx, Traefik) in front, set `ORIGIN=https://your.host`, and keep the app port closed to the outside. The hardened Google Compute Engine deployment below does this for you.
 
 ### Your first timeline
 
@@ -77,31 +117,25 @@ To find this machine's IP on Linux, run `ip -4 addr` or `hostname -I`. If anothe
 
 ### Shared-password authentication
 
-Generate a hash interactively, without putting the password in shell history:
+Set the password with exactly one of these:
 
-```bash
-pnpm auth:password
-openssl rand -hex 32  # generate the separate session signing secret
-```
+| Setting | Use |
+|---|---|
+| `TIMELINE_PASSWORD_FILE` | Path to a file containing the password (recommended: it stays out of process listings and shell history). |
+| `TIMELINE_PASSWORD` | The password itself, for quick tests. |
+| `AUTH_PASSWORD_HASH` | A pre-computed hash from `pnpm auth:password`, if you prefer not to store the password at all. |
 
-Store the resulting hash and secret in your private configuration, not in Git or the container image:
+Setting any of them turns the login on, even in development. Passwords must be one line of at least 12 characters. There are no default credentials.
 
-```bash
-AUTH_MODE=required
-AUTH_PASSWORD_HASH=scrypt$<salt>$<digest>
-AUTH_SESSION_SECRET=<random signing secret>
-AUTH_COOKIE_SECURE=true
-```
+The key that signs login sessions is created automatically on first start as `session-secret` in the data folder (readable only by the app's user), so sessions survive restarts. To manage it yourself instead, set `AUTH_SESSION_SECRET` to 32 or more random characters (for example from `openssl rand -hex 32`). When you write `AUTH_PASSWORD_HASH` in a shell, single-quote it so `$` is preserved; in a Podman `--env-file`, use it unquoted exactly as printed.
 
-In a shell assignment or a shell-sourced deployment environment file, single-quote the hash so `$` is preserved. In Podman's `--env-file` (`/etc/timeline/app.env`), use the unquoted hash exactly as printed: that file is not a shell script. There are no default credentials.
+Sessions expire after 24 hours. Use **Sign out** in the toolbar to remove the browser's session cookie. Changing the password or the signing key invalidates existing sessions after restarting the app. Sessions use HttpOnly, SameSite=Lax cookies; authenticated responses are not cacheable. Login is limited to five attempts per client per minute, 60 attempts in total per minute, and two concurrent password checks per app process. Login bodies have a separate 16 KiB limit checked before form parsing, including for chunked requests.
 
-Sessions expire after 24 hours. Use **Sign out** in the toolbar to remove the browser's session cookie. Changing the password hash or signing secret invalidates existing sessions after restarting the app. Sessions use HttpOnly, SameSite=Lax cookies; authenticated responses are not cacheable. Login is limited to five attempts per client per minute, 60 attempts in total per minute, and two concurrent password checks per app process. Login bodies have a separate 16 KiB limit checked before form parsing, including for chunked requests.
+The session cookie is marked `Secure` when the browser reached the app over HTTPS, and left unmarked over plain HTTP so login works on a direct `http://` port (`AUTH_COOKIE_SECURE=auto`, the default). Set `AUTH_COOKIE_SECURE=true` to always require HTTPS. Without `ORIGIN`, the app uses the protocol of the actual connection and ignores client-supplied forwarding headers. Behind an HTTPS proxy, set `ORIGIN` to the public `https://` address so cookies and origin checks match it. Production with a missing or invalid password configuration returns 503 and logs what to fix, without opening the database. Mutating requests must carry a matching `Origin` header, including authenticated API calls. All application data is shared by everyone with the password.
 
-Secure cookies require HTTPS. For explicit local HTTP testing, set `AUTH_COOKIE_SECURE=false` **and** a loopback `ORIGIN`, such as `http://127.0.0.1:3000`; insecure cookies with a public origin are rejected. Production with missing or invalid authentication configuration returns 503 without opening the database. Mutating requests must carry a matching `Origin` header, including authenticated API calls. All application data is shared by everyone with the password.
+### Optional: hardened public deployment on Google Compute Engine
 
-### Hosting on Google Compute Engine
-
-See **[the deployment guide](./deploy/README.md)** for a single Debian/Ubuntu VM with:
+For a public server with HTTPS and off-site backups, see **[the deployment guide](./deploy/README.md)**. It targets a single Debian/Ubuntu VM with:
 
 - Podman and systemd, using the root [`Containerfile`](./Containerfile).
 - A static public IPv4 address, HTTPS, and automated certificate renewal; no domain required.
@@ -114,6 +148,17 @@ VM/bucket creation, IAM permissions, and firewall configuration are explicit ope
 ### Running in a Guix shell
 
 The repo includes a [`manifest.scm`](./manifest.scm) with Node.js and the few system libraries the app needs. Guix doesn't package pnpm, so install it inside the shell with npm.
+
+The quickest way is [`guix_shell_run.py`](./guix_shell_run.py), which enters the shell, installs pnpm and the dependencies on first use, builds, and starts the app:
+
+```bash
+./guix_shell_run.py                     # this machine only: http://127.0.0.1:3000, no password
+./guix_shell_run.py --host 0.0.0.0 --port 8080 \
+    --data-dir ~/timeline-data --password-file ~/timeline-password
+./guix_shell_run.py --dev               # dev server with hot reload
+```
+
+Run `./guix_shell_run.py --help` for all options; `--dry-run` prints the `guix shell` command without running it. A data folder outside the project is shared into the container, and the password file is exposed read-only. The script refuses to listen on a network address without a password. To do the same steps by hand:
 
 ```bash
 # From the project root:
@@ -145,13 +190,14 @@ HOST=127.0.0.1          # 0.0.0.0 = reachable from your network; see "Network ac
 PORT=3000
 BODY_SIZE_LIMIT=32M     # total request body limit; 32 MiB by default
 
-DATABASE_URL=file:./data/timeline.db
+DATA_DIR=./data         # database, uploads, backups and session key
+# TIMELINE_PASSWORD_FILE=/path/to/password-file
 
-UPLOADS_DIR=./data/uploads
-BACKUP_DIR=./data/backups
 BACKUP_INTERVAL_MINUTES=5
 BACKUP_KEEP=20
 ```
+
+`DATABASE_URL`, `UPLOADS_DIR` and `BACKUP_DIR` can still override individual locations inside or outside `DATA_DIR`.
 
 Uploads are limited to 25 MiB per file. Upload and ZIP-import endpoints accept raw file/archive bytes, with a 32 MiB total request-body limit by default (`pnpm start` supplies this default). The entire compressed ZIP, including archive metadata, must fit within that total. ZIP expansion also has a cumulative 1 GiB limit enforced during decompression, including when entry sizes are unknown or misreported. Archives exported with many files can exceed 32 MiB; to import one, raise `BODY_SIZE_LIMIT` and the matching nginx request-body limit together. Keep both limits bounded and leave the separate login limit in place.
 

@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, scrypt, scryptSync, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 
 const scryptAsync = promisify(scrypt);
@@ -6,6 +6,22 @@ const PASSWORD_HASH_PATTERN = /^scrypt\$([\da-f]{32})\$([\da-f]{64})$/;
 const SESSION_PATTERN = /^v1\.(\d+)\.([\da-f]{32})\.([\da-f]{64})$/i;
 const MAX_PASSWORD_BYTES = 1024;
 const MIN_SESSION_SECRET_LENGTH = 32;
+const SALT_BYTES = 16;
+const DIGEST_BYTES = 32;
+const SALT_LABEL = 'timeline-password-salt-v1';
+
+/**
+ * Hashes a plain-text password configured at startup. The salt comes from the session
+ * secret, so the hash, and therefore existing sessions, stay the same across restarts.
+ */
+export const hashPassword = (password: string, sessionSecret: string): string => {
+	const salt = createHmac('sha256', sessionSecret)
+		.update(SALT_LABEL)
+		.digest()
+		.subarray(0, SALT_BYTES);
+	const digest = scryptSync(password, salt, DIGEST_BYTES);
+	return `scrypt$${salt.toString('hex')}$${digest.toString('hex')}`;
+};
 
 export const makeAuthCrypto = ({
 	passwordHash,

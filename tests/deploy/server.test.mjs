@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 const source = new URL('../../server.js', import.meta.url);
+const STUB_SERVER = 'export const server = { prependListener() {} };';
 
 test('the production entry point defaults NODE_ENV to production before importing the app', () => {
 	const directory = mkdtempSync(join(tmpdir(), 'timeline-entry-'));
@@ -15,7 +16,7 @@ test('the production entry point defaults NODE_ENV to production before importin
 		mkdirSync(join(directory, 'build'));
 		writeFileSync(
 			join(directory, 'build/index.js'),
-			'console.log(process.env.NODE_ENV || "unset");'
+			`console.log(process.env.NODE_ENV || "unset"); ${STUB_SERVER}`
 		);
 		const result = spawnSync(process.execPath, ['server.js'], {
 			cwd: directory,
@@ -35,7 +36,10 @@ test('sets the 32 MiB body default before app import and preserves environment p
 		copyFileSync(source, join(directory, 'server.js'));
 		writeFileSync(join(directory, 'package.json'), '{"type":"module"}');
 		mkdirSync(join(directory, 'build'));
-		writeFileSync(join(directory, 'build/index.js'), 'console.log(process.env.BODY_SIZE_LIMIT);');
+		writeFileSync(
+			join(directory, 'build/index.js'),
+			`console.log(process.env.BODY_SIZE_LIMIT); ${STUB_SERVER}`
+		);
 		const run = (env) =>
 			spawnSync(process.execPath, ['server.js'], { cwd: directory, env, encoding: 'utf8' });
 		const defaults = run({});

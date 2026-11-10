@@ -3,10 +3,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { makeLoginAction, makeLogoutAction } from '../../src/lib/server/authActions';
 import { makeAuthentication, type Authentication } from '../../src/lib/services/authentication';
 
-const auth = () =>
+const auth = (cookieSecure: boolean | 'auto' = true) =>
 	makeAuthentication({
 		clock: { now: () => 1000 },
-		cookieSecure: true,
+		cookieSecure,
 		crypto: {
 			verifyPassword: async (password) => password === 'test-fixture-password',
 			createSession: () => 'signed-fixture',
@@ -16,15 +16,17 @@ const auth = () =>
 
 const event = (
 	password = 'test-fixture-password',
-	body: BodyInit = new URLSearchParams({ password })
+	body: BodyInit = new URLSearchParams({ password }),
+	origin = 'https://203.0.113.10'
 ) => {
 	const cookies = { set: vi.fn(), delete: vi.fn() };
 	const headers = vi.fn();
 	const input = {
-		request: new Request('https://203.0.113.10/login', {
+		request: new Request(`${origin}/login`, {
 			method: 'POST',
 			body
 		}),
+		url: new URL(`${origin}/login`),
 		cookies,
 		getClientAddress: () => 'client-a',
 		setHeaders: headers
@@ -46,6 +48,31 @@ describe('authentication form actions', () => {
 			sameSite: 'lax',
 			maxAge: 86_400
 		});
+	});
+
+	it('marks automatic cookies Secure only for HTTPS requests', async () => {
+		for (const [origin, secure] of [
+			['https://203.0.113.10', true],
+			['http://192.0.2.5:8080', false]
+		] as const) {
+			const login = event('test-fixture-password', undefined, origin);
+			await expect(makeLoginAction(() => auth('auto'))(login.input)).rejects.toMatchObject({
+				status: 303
+			});
+			expect(login.cookies.set).toHaveBeenCalledWith(
+				'timeline_session',
+				'signed-fixture',
+				expect.objectContaining({ secure })
+			);
+			const logout = event('test-fixture-password', undefined, origin);
+			await expect(makeLogoutAction(() => auth('auto'))(logout.input)).rejects.toMatchObject({
+				status: 303
+			});
+			expect(logout.cookies.delete).toHaveBeenCalledWith(
+				'timeline_session',
+				expect.objectContaining({ secure })
+			);
+		}
 	});
 
 	it('does not echo or store an incorrect password', async () => {

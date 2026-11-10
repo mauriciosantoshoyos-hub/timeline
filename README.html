@@ -1,0 +1,582 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Timeline</title>
+		<style>
+			:root {
+				color-scheme: light dark;
+			}
+			body {
+				font:
+					16px/1.6 system-ui,
+					-apple-system,
+					'Segoe UI',
+					sans-serif;
+				max-width: 860px;
+				margin: 0 auto;
+				padding: 2rem 1.25rem 4rem;
+			}
+			h1,
+			h2,
+			h3 {
+				line-height: 1.25;
+				margin-top: 2em;
+			}
+			h1 {
+				margin-top: 0;
+				border-bottom: 1px solid #8884;
+				padding-bottom: 0.3em;
+			}
+			h2 {
+				border-bottom: 1px solid #8883;
+				padding-bottom: 0.25em;
+			}
+			code {
+				font:
+					0.9em ui-monospace,
+					SFMono-Regular,
+					Menlo,
+					monospace;
+				background: #8882;
+				padding: 0.1em 0.35em;
+				border-radius: 4px;
+			}
+			pre {
+				background: #8881;
+				border: 1px solid #8883;
+				border-radius: 6px;
+				padding: 1em;
+				overflow-x: auto;
+			}
+			pre code {
+				background: none;
+				padding: 0;
+			}
+			table {
+				border-collapse: collapse;
+				margin: 1em 0;
+				display: block;
+				overflow-x: auto;
+			}
+			th,
+			td {
+				border: 1px solid #8885;
+				padding: 0.4em 0.75em;
+				text-align: left;
+				vertical-align: top;
+			}
+			th {
+				background: #8882;
+			}
+			blockquote {
+				margin: 1em 0;
+				padding: 0.5em 1em;
+				border-left: 4px solid #d9a400;
+				background: #d9a40014;
+			}
+			img {
+				max-width: 100%;
+			}
+			a {
+				color: #2f6fdd;
+			}
+		</style>
+	</head>
+	<body>
+		<h1 id="timeline">Timeline</h1>
+		<p>
+			A single-user app for building and browsing horizontal timelines from
+			<strong>20,000 BC to 3000 AD</strong>. Add events, drag them through time, style and tag them,
+			link related events, and export to PDF or a <code>.zip</code> archive. Run it locally or host
+			it behind one shared password; there are no user accounts. Data stays in a SQLite file and an
+			uploads directory.
+		</p>
+		<ul>
+			<li>
+				What the app does: <a href="./spec.md"><code>spec.md</code></a>
+			</li>
+			<li>
+				How we write code: <a href="./AGENTS.md"><code>AGENTS.md</code></a>
+			</li>
+		</ul>
+		<hr />
+		<h2 id="getting-started">Getting Started</h2>
+		<h3 id="requirements">Requirements</h3>
+		<ul>
+			<li>Node.js 26+</li>
+			<li>pnpm 10.34.9 (pinned in <code>package.json</code>)</li>
+		</ul>
+		<h3 id="install-and-run">Install and run</h3>
+		<pre><code class="language-bash">pnpm install
+cp .env.example .env
+pnpm dev             # http://localhost:3000 (HOST and PORT in .env)
+</code></pre>
+		<p>
+			Database migrations (in <code>drizzle/</code>) run automatically when the server starts. Run
+			the server from the project root, because it finds the <code>drizzle/</code> folder relative
+			to the current directory.
+		</p>
+		<p>For a production build:</p>
+		<pre><code class="language-bash">pnpm build
+pnpm start           # http://localhost:3000 (see &quot;Network access&quot; below)
+</code></pre>
+		<p>
+			Production requires a password by default. For a deliberately
+			<strong>local-only</strong> production run, use
+			<code>AUTH_MODE=disabled HOST=127.0.0.1 pnpm start</code>. To run it on a server, see the next
+			section.
+		</p>
+		<h3 id="running-on-a-server">Running on a server</h3>
+		<p>
+			Three settings are all you need: the <strong>port</strong>, a <strong>password file</strong>,
+			and a <strong>data folder</strong>. The data folder holds everything the app stores: the
+			database, uploaded files, archive backups, and the login signing key. Back up or move that one
+			folder to keep or move your data.
+		</p>
+		<p>
+			First, put the password in a file that only you can read (one line, at least 12 characters):
+		</p>
+		<pre><code class="language-bash">install -m 600 /dev/null ~/timeline-password
+nano ~/timeline-password          # or any editor
+</code></pre>
+		<p>
+			<strong>With Podman or Docker</strong> (any Linux distribution; build once from the project
+			root):
+		</p>
+		<pre><code class="language-bash">podman build -t timeline .        # or: docker build -t timeline .
+mkdir -p ~/timeline-data
+podman run -d --name timeline -p 8080:3000 \
+  -v ~/timeline-data:/data:Z \
+  -v ~/timeline-password:/run/secrets/password:ro,Z \
+  -e TIMELINE_PASSWORD_FILE=/run/secrets/password \
+  timeline
+</code></pre>
+		<p>
+			Open <code>http://&lt;server IP&gt;:8080</code> and sign in. Change <code>8080</code> to
+			choose the port, and <code>~/timeline-data</code> to choose where data is kept. The
+			<code>:Z</code> suffixes are for SELinux systems (Fedora, RHEL); they are harmless elsewhere.
+			The app runs as UID 1000 inside the container, so it needs write access to the data folder:
+		</p>
+		<ul>
+			<li>
+				<strong>Rootless Podman:</strong> add <code>--userns=keep-id:uid=1000,gid=1000</code> so
+				your own user owns the files.
+			</li>
+			<li>
+				<strong>Docker or rootful Podman:</strong> run
+				<code>sudo chown 1000:1000 ~/timeline-data</code> once (not needed if your own UID is 1000).
+			</li>
+		</ul>
+		<p><strong>Without containers</strong> (Node.js 26+ and pnpm installed):</p>
+		<pre><code class="language-bash">pnpm install &amp;&amp; pnpm build
+DATA_DIR=~/timeline-data PORT=8080 HOST=0.0.0.0 \
+  TIMELINE_PASSWORD_FILE=~/timeline-password pnpm start
+</code></pre>
+		<p>
+			To start it at boot, use
+			<a href="./deploy/timeline-simple.service"><code>deploy/timeline-simple.service</code></a
+			>: copy it to <code>/etc/systemd/system/timeline.service</code>, edit the user, app folder,
+			port and data folder, put the password in <code>/etc/timeline/password</code> (root-only, mode
+			600), then run <code>systemctl enable --now timeline</code>.
+		</p>
+		<blockquote>
+			<p>
+				<strong>Plain HTTP:</strong> the password and your data travel unencrypted, so anyone on the
+				network path can read them. That is fine on a home or office network you trust. For the
+				public internet, put an HTTPS reverse proxy (Caddy, nginx, Traefik) in front, set
+				<code>ORIGIN=https://your.host</code>, and keep the app port closed to the outside. The
+				hardened Google Compute Engine deployment below does this for you.
+			</p>
+		</blockquote>
+		<h3 id="your-first-timeline">Your first timeline</h3>
+		<ol>
+			<li>Choose <strong>New timeline</strong>, give it a name, and set its date range.</li>
+			<li>
+				Double-click empty space in the timeline, or use the add-event button, to create an event.
+			</li>
+			<li>Select an event to edit its details in the right panel; drag it to change its date.</li>
+			<li>
+				Scroll to zoom and drag empty space to pan. Search and tag filters apply to the selected
+				timeline.
+			</li>
+			<li>
+				Export an archive to preserve its events and uploaded files; use PDF for a readable event
+				list.
+			</li>
+		</ol>
+		<p>
+			Dates can have year, month, or day precision. The interface uses BC/AD notation; a year-only
+			event is positioned at the beginning of that year.
+		</p>
+		<h3 id="display-settings">Display settings</h3>
+		<p>Use the two buttons at the top right:</p>
+		<ul>
+			<li><strong>Moon/sun:</strong> switches between light and dark mode.</li>
+			<li>
+				<strong>Display settings</strong> (the <strong>T</strong> button): choose
+				<strong>System</strong>, <strong>Light</strong> or <strong>Dark</strong>, and set the text
+				size from 85% to 150%. Keyboard shortcuts: <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>+</kbd> /
+				<kbd>−</kbd> / <kbd>0</kbd>.
+			</li>
+		</ul>
+		<p>
+			Text size scales the whole interface, including the timeline drawing. Both settings are saved
+			in the browser (<code>localStorage</code>), so each browser keeps its own. Press
+			<kbd>/</kbd> to jump to search.
+		</p>
+		<h3 id="network-access-localhost-or-0000">Network access: localhost or 0.0.0.0</h3>
+		<p>
+			Development defaults to no login and listens only on <code>127.0.0.1</code>. Production
+			defaults to requiring the shared-password login. Do not expose a development server to the
+			internet.
+		</p>
+		<p>
+			Set the address and port in <code>.env</code>. Both <code>pnpm dev</code> and
+			<code>pnpm start</code> read them:
+		</p>
+		<pre><code class="language-bash">HOST=127.0.0.1   # this machine only (default, recommended)
+PORT=3000
+</code></pre>
+		<table>
+			<thead>
+				<tr>
+					<th><code>HOST</code></th>
+					<th>Who can connect</th>
+				</tr>
+			</thead>
+			<tbody>
+				<tr>
+					<td><code>127.0.0.1</code></td>
+					<td>Only this machine: <a href="http://localhost:3000">http://localhost:3000</a></td>
+				</tr>
+				<tr>
+					<td><code>0.0.0.0</code></td>
+					<td>Every device on your network: http://&lt;this machine&#39;s IP&gt;:3000</td>
+				</tr>
+			</tbody>
+		</table>
+		<p>
+			Without <code>.env</code>, the defaults are <code>127.0.0.1</code>, with port 5173 for
+			<code>pnpm dev</code> and 3000 for <code>pnpm start</code>.
+		</p>
+		<p>To override <code>.env</code> for a single run:</p>
+		<pre><code class="language-bash">PORT=8080 pnpm start
+HOST=0.0.0.0 PORT=8080 pnpm start
+pnpm dev --host 0.0.0.0 --port 8080
+</code></pre>
+		<p>
+			For <code>pnpm start</code>, settings come from shell variables, then <code>.env</code>, then
+			defaults. Vite development/preview commands additionally accept CLI flags, which take
+			priority. <code>pnpm start</code> does not parse host/port flags and stops with an error if
+			<code>PORT</code> isn&#39;t a number from 1 to 65535. Both servers stop with an error if the
+			port is already in use.
+		</p>
+		<p>
+			To find this machine&#39;s IP on Linux, run <code>ip -4 addr</code> or
+			<code>hostname -I</code>. If another device can&#39;t connect, check that your firewall allows
+			the port.
+		</p>
+		<blockquote>
+			<p>
+				<strong>Warning:</strong> with authentication disabled, anyone who can reach the app can
+				read, change, and delete your timelines. For public access, use the hosted deployment with
+				HTTPS and authentication; never expose the internal HTTP port directly.
+			</p>
+		</blockquote>
+		<h3 id="shared-password-authentication">Shared-password authentication</h3>
+		<p>Set the password with exactly one of these:</p>
+		<table>
+			<thead>
+				<tr>
+					<th>Setting</th>
+					<th>Use</th>
+				</tr>
+			</thead>
+			<tbody>
+				<tr>
+					<td><code>TIMELINE_PASSWORD_FILE</code></td>
+					<td>
+						Path to a file containing the password (recommended: it stays out of process listings
+						and shell history).
+					</td>
+				</tr>
+				<tr>
+					<td><code>TIMELINE_PASSWORD</code></td>
+					<td>The password itself, for quick tests.</td>
+				</tr>
+				<tr>
+					<td><code>AUTH_PASSWORD_HASH</code></td>
+					<td>
+						A pre-computed hash from <code>pnpm auth:password</code>, if you prefer not to store the
+						password at all.
+					</td>
+				</tr>
+			</tbody>
+		</table>
+		<p>
+			Setting any of them turns the login on, even in development. Passwords must be one line of at
+			least 12 characters. There are no default credentials.
+		</p>
+		<p>
+			The key that signs login sessions is created automatically on first start as
+			<code>session-secret</code> in the data folder (readable only by the app&#39;s user), so
+			sessions survive restarts. To manage it yourself instead, set
+			<code>AUTH_SESSION_SECRET</code> to 32 or more random characters (for example from
+			<code>openssl rand -hex 32</code>). When you write <code>AUTH_PASSWORD_HASH</code> in a shell,
+			single-quote it so <code>$</code> is preserved; in a Podman <code>--env-file</code>, use it
+			unquoted exactly as printed.
+		</p>
+		<p>
+			Sessions expire after 24 hours. Use <strong>Sign out</strong> in the toolbar to remove the
+			browser&#39;s session cookie. Changing the password or the signing key invalidates existing
+			sessions after restarting the app. Sessions use HttpOnly, SameSite=Lax cookies; authenticated
+			responses are not cacheable. Login is limited to five attempts per client per minute, 60
+			attempts in total per minute, and two concurrent password checks per app process. Login bodies
+			have a separate 16 KiB limit checked before form parsing, including for chunked requests.
+		</p>
+		<p>
+			The session cookie is marked <code>Secure</code> when the browser reached the app over HTTPS,
+			and left unmarked over plain HTTP so login works on a direct <code>http://</code> port
+			(<code>AUTH_COOKIE_SECURE=auto</code>, the default). Set
+			<code>AUTH_COOKIE_SECURE=true</code> to always require HTTPS. Without <code>ORIGIN</code>, the
+			app uses the protocol of the actual connection and ignores client-supplied forwarding headers.
+			Behind an HTTPS proxy, set <code>ORIGIN</code> to the public <code>https://</code> address so
+			cookies and origin checks match it. Production with a missing or invalid password
+			configuration returns 503 and logs what to fix, without opening the database. Mutating
+			requests must carry a matching <code>Origin</code> header, including authenticated API calls.
+			All application data is shared by everyone with the password.
+		</p>
+		<h3 id="optional-hardened-public-deployment-on-google-compute-engine">
+			Optional: hardened public deployment on Google Compute Engine
+		</h3>
+		<p>
+			For a public server with HTTPS and off-site backups, see
+			<strong><a href="./deploy/README.md">the deployment guide</a></strong
+			>. It targets a single Debian/Ubuntu VM with:
+		</p>
+		<ul>
+			<li>
+				Podman and systemd, using the root <a href="./Containerfile"><code>Containerfile</code></a
+				>.
+			</li>
+			<li>
+				A static public IPv4 address, HTTPS, and automated certificate renewal; no domain required.
+			</li>
+			<li>Shared-password login and persistent host-mounted SQLite/uploads/local archives.</li>
+			<li>Daily off-VM data snapshots to Google Cloud Storage, plus restore tooling.</li>
+			<li>One update mechanism for manual deployment and a provider-independent Git trigger.</li>
+		</ul>
+		<p>
+			VM/bucket creation, IAM permissions, and firewall configuration are explicit operator steps.
+			The tooling does not create cloud resources or embed cloud credentials. The app runs as a
+			non-root container user; VM service administration requires root.
+		</p>
+		<h3 id="running-in-a-guix-shell">Running in a Guix shell</h3>
+		<p>
+			The repo includes a <a href="./manifest.scm"><code>manifest.scm</code></a> with Node.js and
+			the few system libraries the app needs. Guix doesn&#39;t package pnpm, so install it inside
+			the shell with npm.
+		</p>
+		<p>
+			The quickest way is <a href="./guix_shell_run.py"><code>guix_shell_run.py</code></a
+			>, which enters the shell, installs pnpm and the dependencies on first use, builds, and starts
+			the app:
+		</p>
+		<pre><code class="language-bash">./guix_shell_run.py                     # this machine only: http://127.0.0.1:3000, no password
+./guix_shell_run.py --host 0.0.0.0 --port 8080 \
+    --data-dir ~/timeline-data --password-file ~/timeline-password
+./guix_shell_run.py --dev               # dev server with hot reload
+</code></pre>
+		<p>
+			Run <code>./guix_shell_run.py --help</code> for all options; <code>--dry-run</code> prints the
+			<code>guix shell</code> command without running it. A data folder outside the project is
+			shared into the container, and the password file is exposed read-only. The script refuses to
+			listen on a network address without a password. To do the same steps by hand:
+		</p>
+		<pre><code class="language-bash"># From the project root:
+guix shell --container --network --emulate-fhs -m manifest.scm
+
+# Inside the shell. Installs pnpm into the project, not your home directory:
+npm install --prefix .tools pnpm@10.34.9
+export PATH=&quot;$PWD/.tools/node_modules/.bin:$PATH&quot;
+
+pnpm install
+cp .env.example .env
+pnpm dev             # http://localhost:3000 (HOST and PORT in .env)
+</code></pre>
+		<p>Why these flags:</p>
+		<ul>
+			<li>
+				<code>--container</code> isolates the shell from your system, so it uses only what&#39;s in
+				<code>manifest.scm</code>. The project folder is shared with the container, so
+				<code>node_modules/</code> and <code>data/</code> stay on disk between sessions.
+			</li>
+			<li>
+				<code>--network</code> shares your machine&#39;s network with the container. pnpm can
+				download packages, and your browser can open the dev server at <code>localhost</code>.
+			</li>
+			<li>
+				<code>--emulate-fhs</code> adds <code>/lib</code> and <code>/lib64</code> to the container.
+				npm packages such as libSQL, esbuild, and rollup ship prebuilt native binaries that expect
+				those paths, and they fail to load without them.
+			</li>
+		</ul>
+		<p>Tips:</p>
+		<ul>
+			<li>
+				Run <code>pnpm install</code> inside the Guix shell, not outside it, so the native binaries
+				match the shell&#39;s environment.
+			</li>
+			<li>
+				This project requires Node.js 26+. Check what your Guix channel provides with
+				<code>guix show node</code>; the manifest does not pin or upgrade your channel. Guix is an
+				optional development environment, not the production deployment format.
+			</li>
+			<li>
+				Without a container, <code>guix shell -m manifest.scm</code> also works on most systems. If
+				libSQL then fails with a missing <code>libstdc++.so.6</code> or <code>libgcc_s.so.1</code>,
+				run <code>export LD_LIBRARY_PATH=&quot;$GUIX_ENVIRONMENT/lib&quot;</code>.
+			</li>
+			<li>
+				Playwright normally uses its downloaded Chromium. If that binary cannot run in your Guix
+				environment, run E2E tests outside Guix or supply a compatible browser using
+				<code>PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH</code>. The Guix shell itself has not been
+				validated by the container-deployment checks.
+			</li>
+		</ul>
+		<h3 id="configuration-env">Configuration (<code>.env</code>)</h3>
+		<pre><code class="language-bash">HOST=127.0.0.1          # 0.0.0.0 = reachable from your network; see &quot;Network access&quot;
+PORT=3000
+BODY_SIZE_LIMIT=32M     # total request body limit; 32 MiB by default
+
+DATA_DIR=./data         # database, uploads, backups and session key
+# TIMELINE_PASSWORD_FILE=/path/to/password-file
+
+BACKUP_INTERVAL_MINUTES=5
+BACKUP_KEEP=20
+</code></pre>
+		<p>
+			<code>DATABASE_URL</code>, <code>UPLOADS_DIR</code> and <code>BACKUP_DIR</code> can still
+			override individual locations inside or outside <code>DATA_DIR</code>.
+		</p>
+		<p>
+			Uploads are limited to 25 MiB per file. Upload and ZIP-import endpoints accept raw
+			file/archive bytes, with a 32 MiB total request-body limit by default (<code>pnpm start</code>
+			supplies this default). The entire compressed ZIP, including archive metadata, must fit within
+			that total. ZIP expansion also has a cumulative 1 GiB limit enforced during decompression,
+			including when entry sizes are unknown or misreported. Archives exported with many files can
+			exceed 32 MiB; to import one, raise <code>BODY_SIZE_LIMIT</code> and the matching nginx
+			request-body limit together. Keep both limits bounded and leave the separate login limit in
+			place.
+		</p>
+		<p>
+			Local archive backups check for changed timelines while the server is running. Retention is
+			per timeline. Restoring an archive creates a new timeline rather than overwriting the
+			original; archives include its referenced uploaded files. These archives are not a replacement
+			for the hosted deployment&#39;s off-VM data snapshots.
+		</p>
+		<hr />
+		<h2 id="scripts">Scripts</h2>
+		<table>
+			<thead>
+				<tr>
+					<th>Command</th>
+					<th>Does</th>
+				</tr>
+			</thead>
+			<tbody>
+				<tr>
+					<td><code>pnpm dev</code></td>
+					<td>Start the dev server</td>
+				</tr>
+				<tr>
+					<td><code>pnpm build</code> / <code>pnpm start</code></td>
+					<td>Build and run the production version locally</td>
+				</tr>
+				<tr>
+					<td><code>pnpm test</code></td>
+					<td>Vitest unit, service, adapter, and UI tests</td>
+				</tr>
+				<tr>
+					<td><code>pnpm test:coverage</code></td>
+					<td>Same, and fails if the coverage thresholds aren&#39;t met</td>
+				</tr>
+				<tr>
+					<td><code>pnpm test:e2e</code></td>
+					<td>Playwright login, access protection, persistence, CSRF, and logout checks</td>
+				</tr>
+				<tr>
+					<td><code>pnpm test:deploy</code></td>
+					<td>Password/image contract checks and deployment-script tests (Python 3 required)</td>
+				</tr>
+				<tr>
+					<td><code>pnpm auth:password</code></td>
+					<td>Generate a shared-password hash interactively</td>
+				</tr>
+				<tr>
+					<td><code>pnpm lint</code></td>
+					<td>ESLint and a Prettier check</td>
+				</tr>
+				<tr>
+					<td><code>pnpm check</code></td>
+					<td>Type-check</td>
+				</tr>
+			</tbody>
+		</table>
+		<p>
+			Install the browser once with <code>pnpm exec playwright install chromium</code>, or set
+			<code>PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH</code> to an existing compatible Chromium. E2E
+			checks build and start their own production server with disposable data; they do not use your
+			live database. Deployment-script tests exercise orchestration with fake external commands, not
+			a live GCE VM or Podman daemon.
+		</p>
+		<p>
+			To include isolated real-nginx proxy checks, run
+			<code>TIMELINE_TEST_NGINX=/path/to/nginx pnpm test:deploy</code> with nginx and OpenSSL
+			available. These checks use temporary loopback listeners and a generated test certificate, not
+			live server configuration; they are skipped when the tools are unavailable.
+		</p>
+		<hr />
+		<h2 id="project-structure">Project Structure</h2>
+		<pre><code>src/
+  lib/
+    domain/          # pure: dates, events, timelines, search, filter, layout, sorting
+    services/        # use cases: timelines, events, backup, import/export
+    adapters/
+      db/            # TimelineStore (libSQL + Drizzle)
+      files/         # FileStore (uploads)
+      backups/       # BackupFiles (.zip archives on disk)
+      export/        # pdf, zip archive
+    ui/              # Svelte components: timeline view, panels, top bar
+    server/main.ts   # composition root
+  routes/            # pages and API endpoints (thin)
+tests/
+  domain/  services/  adapters/  ui/  e2e/
+data/                # local DB, uploads, backups (git-ignored)
+deploy/              # VM services, HTTPS, updates, backup/restore, operator guide
+scripts/             # password hash generator
+</code></pre>
+		<hr />
+		<h2 id="contributing">Contributing</h2>
+		<h3 id="architecture">Architecture</h3>
+		<p>
+			The app uses strict TypeScript, SvelteKit (<code>adapter-node</code>), SVG rendering,
+			SQLite/libSQL with Drizzle migrations, and Zod boundary validation. Custom calendar arithmetic
+			represents BC/AD dates and year/month/day precision without forcing timeline dates into native
+			JavaScript <code>Date</code> values. Archives use fflate, Markdown uses marked and DOMPurify,
+			and PDF export uses pdfmake.
+		</p>
+		<p>
+			Domain functions stay pure; services receive injected dependencies. Concrete adapters are
+			wired in <code>src/lib/server/main.ts</code>. No DI container, external database, or separate
+			state-management library is required. Domain, service, and adapter coverage thresholds remain
+			at 100%.
+		</p>
+		<p>
+			Read <a href="./AGENTS.md"><code>AGENTS.md</code></a> first. In short: use pure functions,
+			inject dependencies, keep functions small, keep code readable, and test everything.
+		</p>
+	</body>
+</html>

@@ -68,6 +68,30 @@ test('runtime ORIGIN is canonical and overrides client-supplied internal forward
 	}
 });
 
+test('without ORIGIN the app sees the real connection protocol, not a client-supplied one', async () => {
+	const directory = fixture();
+	const port = await freePort();
+	const server = spawn(process.execPath, ['server.js'], {
+		cwd: directory,
+		env: { HOST: '127.0.0.1', PORT: String(port) },
+		stdio: ['ignore', 'pipe', 'pipe']
+	});
+	try {
+		await once(server.stdout, 'data');
+		const response = await fetch(`http://127.0.0.1:${port}`, {
+			headers: { 'x-timeline-origin-protocol': 'https', 'x-forwarded-proto': 'https' }
+		});
+		const seen = await response.json();
+		assert.equal(seen.protocol, 'http');
+		assert.equal(seen.host, undefined, 'the Host header is used as sent');
+	} finally {
+		const exited = once(server, 'exit');
+		server.kill('SIGTERM');
+		await exited;
+		rmSync(directory, { recursive: true, force: true });
+	}
+});
+
 test('rejects invalid or non-origin ORIGIN values without printing their contents', () => {
 	const directory = fixture();
 	try {

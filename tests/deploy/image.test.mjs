@@ -29,6 +29,26 @@ test('uses a multi-stage production image with only explicit runtime copies', ()
 	assert.ok(!/AUTH_PASSWORD_HASH=|AUTH_SESSION_SECRET=/.test(file), 'no embedded credentials');
 });
 
+test('keeps all runtime data in one /data volume owned by the runtime user', () => {
+	const runtime = read('Containerfile').split(/ AS runtime\n/)[1];
+	assert.match(runtime, /DATA_DIR=\/data\b/);
+	assert.match(runtime, /^VOLUME \/data$/m);
+	assert.match(runtime, /chown node:node \/data/);
+	assert.ok(!/DATABASE_URL=|UPLOADS_DIR=|BACKUP_DIR=/.test(runtime), 'paths derive from DATA_DIR');
+	assert.ok(!/TIMELINE_PASSWORD/.test(runtime), 'no embedded password');
+});
+
+test('ships a portable systemd example that uses a password file and data directory', () => {
+	const unit = read('deploy/timeline-simple.service');
+	assert.match(unit, /^Environment=DATA_DIR=/m);
+	assert.match(unit, /^Environment=PORT=/m);
+	assert.match(unit, /^LoadCredential=password:/m);
+	assert.match(unit, /^Environment=TIMELINE_PASSWORD_FILE=%d\/password$/m);
+	assert.match(unit, /^ExecStart=.*node .*server\.js$/m);
+	assert.match(unit, /^NoNewPrivileges=yes$/m);
+	assert.ok(!/TIMELINE_PASSWORD=/.test(unit), 'never a plaintext password in the unit');
+});
+
 test('keeps image and nginx request limits at 32 MiB with room above the 25 MiB file limit', () => {
 	assert.match(read('Containerfile'), /\bBODY_SIZE_LIMIT=32M\b/);
 	assert.match(read('deploy/nginx-timeline.conf'), /client_max_body_size\s+32m\s*;/);
