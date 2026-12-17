@@ -1,5 +1,25 @@
 # Timeline
 
+## Standalone Go/Svelte edition
+
+Create zoomable timelines with dated events, parent relationships (up to three levels), notes, tags and colors. Search, duplicate, print, export JSON or restore an older revision. Dates use astronomical years: 0 means 1 BC, -1 means 2 BC. This edition has individual accounts, not the original shared password.
+
+To copy an existing timeline, close the legacy app, checkpoint its database if necessary, then run `python3 standalone/export-legacy.py data/timeline.db private-export` from the repository root, choosing a **new** output directory. Import each resulting JSON file once through Import JSON. Keep these private files out of Git. Original row metadata is retained for reference, not updated with later edits. The port does not copy uploads or implement the legacy ZIP, PDF or scheduled-backup features.
+
+From the repository root on Linux x86-64, with Go 1.25+, GCC, static libc, binutils, Node 22.17+ and npm for the build:
+
+```sh
+(cd standalone && ./ctl standalone)
+./run-web create-admin admin you@example.com
+./run-web serve
+```
+
+Run `create-admin` once. Open its private setup link after the server starts, then sign in at http://127.0.0.3:8083. Use that exact host to keep cookies separate. Without SMTP, invitation and reset links appear in server logs. Keep these logs private. For HTTPS configure SMTP and system CA certificates.
+
+Only `standalone/bin/app` is needed for normal local operation. The launcher sets `APP_URL` and `LISTEN`; if running the binary directly, set those variables to match your address and set `DATA_DIR` to a writable private folder. Back up the data directory (default `standalone/data/`) with the app stopped. There is no live sync with the original app. Neither binaries nor runtime data belong in Git.
+
+## Original application
+
 A single-user app for building and browsing horizontal timelines from **20,000 BC to 3000 AD**. Add events with start and end dates, group them as sub-events, style and tag them, and export to PDF or a `.zip` archive. Run it locally or host it behind one shared password; there are no user accounts. Data stays in a SQLite file and an uploads directory.
 
 - What the app does: [`spec.md`](./spec.md)
