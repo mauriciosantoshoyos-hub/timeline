@@ -280,3 +280,7 @@ The app uses strict TypeScript, SvelteKit (`adapter-node`), SVG rendering, SQLit
 Domain functions stay pure; services receive injected dependencies. Concrete adapters are wired in `src/lib/server/main.ts`. No DI container, external database, or separate state-management library is required. Domain, service, and adapter coverage thresholds remain at 100%.
 
 Read [`AGENTS.md`](./AGENTS.md) first. In short: use pure functions, inject dependencies, keep functions small, keep code readable, and test everything.
+
+## License
+
+GPL-3.0-or-later. See [LICENSE](LICENSE). The fonts in `static/fonts/` keep their own licenses (see the `OFL-*.txt` files there).
