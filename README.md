@@ -1,5 +1,7 @@
 # Timeline
 
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy_Me_a_Coffee-support-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/mauriciosarr)
+
 ## Standalone Go/Svelte edition
 
 Create zoomable timelines with dated events, parent relationships (up to three levels), notes, tags and colors. Search, duplicate, print, export JSON or restore an older revision. Dates use astronomical years: 0 means 1 BC, -1 means 2 BC. This edition has individual accounts, not the original shared password.
